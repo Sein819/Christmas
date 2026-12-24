@@ -1,335 +1,402 @@
 using System.Collections;
+using System.Collections.Generic;
 using MoreMountains.Feedbacks;
 using Unity.Cinemachine;
-using Unity.Cinemachine.TargetTracking;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.Rendering.Universal;
 
 namespace SnowVillage
 {
-    public enum Phase { Title, Intro, Collect, Return, Boss, Restore, Outro }
+    public enum Phase { Title, Intro, Collect, Boss, Restore, Outro, Over }
 
-    /// <summary>게임 진행의 유일한 주인. 씬에는 이 컴포넌트 하나만 있으면 된다.</summary>
+    /// <summary>게임 진행의 유일한 주인. 맵, 화면, 카메라는 모두 씬에 놓여 있고 여기서는 연결해서 진행만 시킨다.</summary>
     public class Game : MonoBehaviour
     {
         public static Game I { get; private set; }
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() => I = null;
 
+        [Header("창가에 놓인 스노우볼들")]
+        public Transform shelf; public StageMap[] stages; public float spacing = 150f;
+        [Header("연결")]
+        public GameAssets assets; public Snowball ball; public Hud hud; public Atmosphere air; public Juice fx; public Camera cam;
+        public CinemachineCamera vcam; public CinemachineOrbitalFollow orbit; public CinemachineRotationComposer aim; public CinemachineImpulseSource impulse;
+        public MMTimeManager time; public Transform titleTarget, aimArrow; public ParticleSystem snowBurst, iceBurst, confetti, sparkle;
+        [Header("조작")]
         public float lookSpeed = .12f;
-        public float shakeCooldown = 3.5f;
+        [Header("흔들기")]
+        [Tooltip("이만큼 누르고 있으면 대흔들기가 된다(초)")] public float bigHold = .45f;
+        public float tapCost = .3f, maxEnergy = 3f, idleEnergy = .03f, comboTime = 2.6f;
+        [Header("목숨")]
+        public int startCarrots = 3;
 
         public Phase Phase { get; private set; } = Phase.Title;
         public bool Paused { get; private set; }
-        public bool WorldLive => !Paused && (Phase == Phase.Collect || Phase == Phase.Return || Phase == Phase.Boss);
-        public World World { get; private set; }
-        public Snowball Ball { get; private set; }
-        public Hud Hud { get; private set; }
-        public Atmosphere Air { get; private set; }
-        public Juice Fx { get; private set; }
-        public Camera Cam { get; private set; }
+        public bool WorldLive => !Paused && (Phase == Phase.Collect || Phase == Phase.Boss);
+        public StageMap Map { get; private set; }
+        public Snowball Ball => ball; public Hud Hud => hud; public Atmosphere Air => air; public Juice Fx => fx; public Camera Cam => cam;
         public int StageIndex { get; private set; }
+        public float Energy { get; private set; }
+        public int Combo { get; private set; }
+        public int Carrots { get; private set; }
+        public float Charge { get; private set; }
+        public Boss Boss { get; private set; }
         public Vector3 CameraForward => Quaternion.Euler(0, yaw, 0) * Vector3.forward;
-        public float ShakeCharge => 1f - Mathf.Clamp01(shakeWait / shakeCooldown);
+        public bool Has(Perk p) => Perks.Has(p);
 
-        const string SaveKey = "SnowVillage.Unlocked";
-        InputAction move, look, shake, dash, pause;
-        CinemachineCamera vcam; CinemachineOrbitalFollow orbit; CinemachineRotationComposer aim; CinemachineImpulseSource impulse;
-        MMTimeManager time;
-        Transform titleTarget;
-        Light sun;
-        ParticleSystem burst, confetti;
-        Boss boss;
-        float yaw, pitch = 22f, shakeWait, bossRadius;
+        InputAction move, look, shake, dash, pause; bool charging; float tapWait, comboLeft, yaw, pitch = 22f, supply, sparkWait, safeRadius, runTime; int bestCombo, lost, banked, titleIndex, wish, wishCount; bool wishing; float titleX;
+        Vector2 lastMove;
 
         void Awake()
         {
-            I = this;
-            Application.targetFrameRate = 120;
-            BuildInput(); BuildCamera(); BuildLook();
-            time = new GameObject("MMTimeManager").AddComponent<MMTimeManager>();
-            time.UpdateMaximumDeltaTime = false;
-            Sfx.Init(gameObject);
-            Hud = new GameObject("HUD").AddComponent<Hud>(); Hud.Build();
+            I = this; Application.targetFrameRate = 120; BuildInput(); Loc.Load(assets.texts); Sfx.Init(gameObject, assets.clips); air.Begin();
         }
-
         void Start()
         {
-            Hud.FadeInstant(1); LoadWorld(Mathf.Min(PlayerPrefs.GetInt(SaveKey, 0), Stages.All.Length - 1)); ShowTitle();
+            hud.Begin(); hud.FadeInstant(1); titleIndex = Mathf.Min(Save.Unlocked, stages.Length - 1); titleX = titleIndex * spacing; ShowTitle();
         }
 
+        // ---------- 입력 ----------
         void BuildInput()
         {
             move = new InputAction("Move", InputActionType.Value);
             move.AddCompositeBinding("2DVector").With("Up", "<Keyboard>/w").With("Down", "<Keyboard>/s").With("Left", "<Keyboard>/a").With("Right", "<Keyboard>/d");
             move.AddCompositeBinding("2DVector").With("Up", "<Keyboard>/upArrow").With("Down", "<Keyboard>/downArrow").With("Left", "<Keyboard>/leftArrow").With("Right", "<Keyboard>/rightArrow");
             move.AddBinding("<Gamepad>/leftStick");
-            look = new InputAction("Look", InputActionType.Value);
-            look.AddBinding("<Mouse>/delta");
-            look.AddBinding("<Gamepad>/rightStick").WithProcessor("scaleVector2(x=14,y=14)");
+            look = new InputAction("Look", InputActionType.Value); look.AddBinding("<Mouse>/delta"); look.AddBinding("<Gamepad>/rightStick").WithProcessor("scaleVector2(x=14,y=14)");
             shake = new InputAction("Shake", InputActionType.Button, "<Keyboard>/space"); shake.AddBinding("<Gamepad>/buttonSouth");
             dash = new InputAction("Dash", InputActionType.Button, "<Keyboard>/leftShift"); dash.AddBinding("<Gamepad>/buttonWest");
             pause = new InputAction("Pause", InputActionType.Button, "<Keyboard>/escape"); pause.AddBinding("<Gamepad>/start");
-            shake.performed += _ => { if (Hud.CardOpen) Hud.PressPrimary(); else Shake(); };
-            dash.performed += _ => { if (WorldLive) Ball.Dash(); };
+            shake.started += _ => PressShake(); shake.canceled += _ => ReleaseShake();
+            dash.performed += _ => { if (WorldLive && !charging) ball.Dash(); };
             pause.performed += _ => { if (Paused) SetPaused(false); else if (WorldLive) SetPaused(true); };
         }
         void OnEnable() { move.Enable(); look.Enable(); shake.Enable(); dash.Enable(); pause.Enable(); }
         void OnDisable() { move.Disable(); look.Disable(); shake.Disable(); dash.Disable(); pause.Disable(); }
         void OnDestroy() { move.Dispose(); look.Dispose(); shake.Dispose(); dash.Dispose(); pause.Dispose(); Time.timeScale = 1f; }
 
-        void BuildCamera()
-        {
-            var g = new GameObject("Main Camera") { tag = "MainCamera" };
-            Cam = g.AddComponent<Camera>(); Cam.clearFlags = CameraClearFlags.SolidColor; Cam.farClipPlane = 600; Cam.nearClipPlane = .2f;
-            g.AddComponent<AudioListener>();
-            var data = g.GetComponent<UniversalAdditionalCameraData>(); if (!data) data = g.AddComponent<UniversalAdditionalCameraData>();
-            data.renderPostProcessing = true; data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
-            g.AddComponent<CinemachineBrain>();
-
-            titleTarget = new GameObject("TitleTarget").transform; titleTarget.position = new Vector3(0, 10, 0);
-            var v = new GameObject("CM Orbit");
-            vcam = v.AddComponent<CinemachineCamera>(); vcam.Lens.FieldOfView = 52; vcam.Lens.FarClipPlane = 600; vcam.Lens.NearClipPlane = .2f;
-            orbit = v.AddComponent<CinemachineOrbitalFollow>();
-            orbit.TrackerSettings.BindingMode = BindingMode.WorldSpace;
-            orbit.TrackerSettings.PositionDamping = Vector3.one * .25f;
-            orbit.VerticalAxis.Range = new Vector2(5, 80);
-            aim = v.AddComponent<CinemachineRotationComposer>(); aim.Damping = Vector2.one * .15f;
-            var listen = v.AddComponent<CinemachineImpulseListener>();
-            listen.ApplyAfter = CinemachineCore.Stage.Noise; listen.ChannelMask = 1; listen.Gain = 1; listen.UseCameraSpace = true;
-            listen.ReactionSettings.AmplitudeGain = .6f; listen.ReactionSettings.FrequencyGain = 1; listen.ReactionSettings.Duration = .4f;
-            impulse = v.AddComponent<CinemachineImpulseSource>();
-            impulse.ImpulseDefinition.ImpulseType = CinemachineImpulseDefinition.ImpulseTypes.Uniform;
-            impulse.ImpulseDefinition.ImpulseShape = CinemachineImpulseDefinition.ImpulseShapes.Rumble;
-            impulse.ImpulseDefinition.ImpulseDuration = .35f;
-        }
-
-        void BuildLook()
-        {
-            sun = new GameObject("Moon").AddComponent<Light>(); sun.type = LightType.Directional; sun.shadows = LightShadows.Soft;
-            sun.intensity = 1.05f; sun.transform.rotation = Quaternion.Euler(42, -38, 0);
-            Air = new GameObject("Atmosphere").AddComponent<Atmosphere>(); Air.Build(Cam, sun);
-            Fx = new GameObject("Juice").AddComponent<Juice>(); Fx.Build();
-
-            burst = Kit.Particles(transform, "ShakeBurst", Kit.Mat(Palette.Snow), .3f, 3.2f, 14f, .8f);
-            var bs = burst.shape; bs.shapeType = ParticleSystemShapeType.Box; bs.scale = new Vector3(80, 80, .5f); burst.transform.rotation = Quaternion.Euler(-90, 0, 0);
-            confetti = Kit.Particles(transform, "Confetti", Kit.Glow(Palette.Gold, 2f), .3f, 2f, 15f, 1.2f);
-            var cs = confetti.shape; cs.shapeType = ParticleSystemShapeType.Cone; cs.angle = 35; confetti.transform.rotation = Quaternion.Euler(-90, 0, 0);
-        }
-
-        // ---------- 스테이지 ----------
-        void LoadWorld(int index)
-        {
-            StopAllCoroutines();
-            if (boss) Destroy(boss.gameObject);
-            if (World != null) World.Destroy();
-            StageIndex = index;
-            var s = Stages.All[index];
-            World = new World(s);
-            Ball = new GameObject("Snowball").AddComponent<Snowball>();
-            Ball.transform.SetParent(World.Root, false); Ball.Build(); Ball.Place(World.Start);
-            Air.Warmth = 0; Air.Dread = 0; Air.SetStage(s, Ball.transform);
-            World.LightTree(0); Hud.SetBoss(""); shakeWait = 0;
-        }
-
+        // ---------- 제목 ----------
         public void ShowTitle()
         {
-            Phase = Phase.Title; UnpauseTime();
-            Ball.Freeze(true); Hud.ShowPlay(false); Hud.Fade(0); World.LightTree(1); Air.Warmth = 1; Air.SetStage(World.Info, Ball.transform); Air.Miniature = true;
-            Follow(titleTarget); RenderSettings.fog = false; Hud.CardSide(true); aim.Composition.ScreenPosition = new Vector2(.21f, .02f); Sfx.MusicMood(1f, .4f);
-            int open = Mathf.Min(PlayerPrefs.GetInt(SaveKey, 0), Stages.All.Length - 1);
-            var b = new System.Collections.Generic.List<(string, System.Action)>();
-            for (int i = open; i >= 0; i--) { int k = i; b.Add(((i + 1) + "번 스노우볼", () => Go(k))); }
-            Hud.Card("흔들흔들 눈마을", "할머니의 잊힌 크리스마스를 되찾는\n작은 눈덩이 이야기\n\nWASD 구르기  ·  마우스 둘러보기\nSpace 스노우볼 흔들기  ·  Shift 돌진", b.ToArray());
+            Phase = Phase.Title; Unpause(); StopAllCoroutines(); ClearMap();
+            shelf.position = Vector3.zero;
+            for (int i = 0; i < stages.Length; i++) { stages[i].gameObject.SetActive(true); stages[i].contents.gameObject.SetActive(true); stages[i].SetWarmth(Save.GetStars(i) != 0 ? 1f : i <= Save.Unlocked ? .4f : 0f); }
+            ball.gameObject.SetActive(false); hud.HideCard(); hud.ShowPlay(false); hud.Fade(0); air.Dread = 0; Sfx.Music("music_title", .45f);
+            vcam.Follow = titleTarget; vcam.PreviousStateIsValid = false; aim.Composition.ScreenPosition = new Vector2(0, .015f);
+            hud.ShowTitle(true); RefreshTitle();
         }
-
-        void Go(int stage) => StartCoroutine(Transition(() => { LoadWorld(stage); ShowIntro(); }));
-
-        IEnumerator Transition(System.Action act)
+        public void RefreshTitle()
         {
-            Hud.HideCard(); Hud.Fade(1);
-            yield return new WaitForSecondsRealtime(.4f);
-            act();
+            bool locked = titleIndex > Save.Unlocked; var s = stages[titleIndex].info;
+            hud.SetTitle(s.year, locked ? "아직 얼어 있는 기억" : s.title, Save.GetStars(titleIndex), locked, titleIndex > 0, titleIndex < stages.Length - 1);
+            air.Warmth = Save.GetStars(titleIndex) != 0 ? 1f : locked ? .35f : .8f; air.SetStage(s, null, true);
         }
+        public void TitleMove(int d)
+        {
+            int n = Mathf.Clamp(titleIndex + d, 0, stages.Length - 1); if (Phase != Phase.Title || n == titleIndex) return;
+            titleIndex = n; Sfx.Play("tap", 1.1f); RefreshTitle();
+        }
+        public void TitleStart()
+        {
+            if (Phase != Phase.Title) return;
+            if (titleIndex > Save.Unlocked) { Sfx.Play("bonk", 1.4f, .4f); Kick(.3f); return; }
+            Sfx.Play("sting"); Go(titleIndex);
+        }
+        void Go(int stage) => StartCoroutine(Transition(() => { LoadStage(stage); ShowIntro(); }));
+        IEnumerator Transition(System.Action act) { hud.HideCard(); hud.Fade(1); yield return new WaitForSecondsRealtime(.45f); act(); }
 
+        // ---------- 스테이지 ----------
+        void ClearMap() { ball.ResetBall(Vector3.up, .5f); if (Map) { Map.gameObject.SetActive(false); Destroy(Map.gameObject); Map = null; } Boss = null; }
+        public void LoadStage(int index)
+        {
+            StopAllCoroutines(); ClearMap(); StageIndex = index;
+            // 고른 스노우볼이 원점에 오도록 선반을 밀고, 원본 대신 복제본으로 논다.
+            shelf.position = Vector3.left * (index * spacing);
+            for (int i = 0; i < stages.Length; i++) { stages[i].gameObject.SetActive(i != index); stages[i].contents.gameObject.SetActive(false); }
+            stages[index].contents.gameObject.SetActive(true);
+            Map = Instantiate(stages[index], Vector3.zero, Quaternion.identity); Map.name = "Playing - " + stages[index].name; Map.gameObject.SetActive(true);
+            stages[index].contents.gameObject.SetActive(false);
+            Physics.SyncTransforms();
+            ball.gameObject.SetActive(true); ball.ResetBall(Map.spawn.position, .5f); Map.Begin(ball); Map.frost.Begin(); Map.SetWarmth(0);
+            air.Warmth = 0; air.Dread = 0; air.SetStage(Map.info, ball.transform, false);
+            Energy = 1f; Combo = 0; bestCombo = 0; lost = 0; banked = 0; wish = 0; wishCount = 0; wishing = true; runTime = 0; tapWait = 0; charging = false; Charge = 0;
+            Carrots = startCarrots + (Has(Perk.Carrot) ? 1 : 0); hud.SetCarrots(Carrots, Carrots); hud.SetBoss(null, 0, 0); hud.SetCombo(0, 0); hud.SetFrost(0);
+        }
         void ShowIntro()
         {
-            var s = Stages.All[StageIndex];
-            Phase = Phase.Intro; UnpauseTime(); Ball.Freeze(true);
-            RenderSettings.fog = true; Air.Miniature = false; yaw = 0; pitch = 22; orbit.Radius = 9f; aim.Composition.ScreenPosition = Vector2.zero; Hud.CardSide(false); Follow(Ball.transform); Hud.Fade(0); Hud.ShowPlay(false);
-            Hud.Card(s.title, s.intro, ("다음", () => Hud.Card("이렇게 해요", s.rule, ("굴러가기!", Begin))));
+            var s = Map.info; Phase = Phase.Intro; Unpause(); ball.Freeze(true); hud.ShowTitle(false); hud.ShowPlay(false); hud.Fade(0);
+            yaw = 0; pitch = 20; orbit.Radius = 9f; aim.Composition.ScreenPosition = Vector2.zero; vcam.Follow = ball.transform; vcam.PreviousStateIsValid = false; Sfx.Music(s.music, .32f);
+            hud.Card(s.title, s.intro, ("다음", () => hud.Card("이렇게 해요", s.rule, ("굴러가기!", Begin))));
         }
+        void Begin() { hud.HideCard(); hud.ShowPlay(true); ball.Freeze(false); Phase = Phase.Collect; ball.Protect(1.5f); RefreshGoal(); }
 
-        void Begin()
+        void RefreshGoal()
         {
-            Hud.HideCard(); Hud.ShowPlay(true); Ball.Freeze(false); Phase = Phase.Collect; Sfx.MusicMood(1f, .3f);
-            Hud.SetGoal("반짝이는 기억 조각 3개를 품으세요"); Hud.SetSlots(World.Info.memories, World);
-        }
-
-        public void OnAbsorb(Item it)
-        {
-            Hud.PopSize();
-            foreach (var f in World.Fragments)
-                if (!f.absorbed && f.support == it) { f.support = null; f.Toss(Vector3.up * 6f); }
-            if (it.fragment < 0) return;
-            int n = 0; foreach (var f in World.Fragments) if (f.absorbed) n++;
-            Hud.SetSlots(World.Info.memories, World); World.LightTree(n * .2f); Air.Warmth = n * .22f; Air.Flash(1f);
-            Sfx.Play("sting"); Confetti(Ball.transform.position, 30); Fx.Memory.PlayFeedbacks();
-            if (n == 3) { Phase = Phase.Return; Hud.SetGoal("기억을 다 모았어요!\n광장의 큰 트리로 돌아가세요"); }
-        }
-
-        void StartBoss()
-        {
-            Phase = Phase.Boss; bossRadius = Mathf.Max(Ball.Radius, 1.4f);
-            var dir = -Ball.transform.position; dir.y = 0; dir = dir.sqrMagnitude < 1 ? Vector3.forward : dir.normalized;
-            boss = new GameObject("Boss").AddComponent<Boss>();
-            boss.transform.SetPositionAndRotation(dir * 15f, Quaternion.LookRotation(-dir));
-            boss.Build(Ball.Radius, World.Info.bossHp);
-            Hud.HideSlots(); Hud.SetGoal("망각의 제설차가 나타났다!\n눈이 빨개지면 Space로 뒤집고,\n뒤집힌 틈에 들이받으세요");
-            Hud.Float("부아아앙!!", boss.transform.position + Vector3.up * 5, Palette.Orange, 60);
-            Air.Dread = 1; Sfx.Play("horn", .8f); Sfx.MusicMood(1.35f, .34f); Kick(1f);
-        }
-
-        public void BallShattered() => StartCoroutine(Reform());
-        IEnumerator Reform()
-        {
-            Hud.Float("산산조각! 다시 뭉치는 중…", Ball.transform.position + Vector3.up * 2, Palette.Snow, 46);
-            yield return new WaitForSeconds(.9f);
-            if (Phase != Phase.Boss) yield break;
-            Ball.SetRadius(bossRadius); Ball.Place(boss.transform.position.normalized * -20f + Vector3.up * (bossRadius + 1f));
-        }
-
-        public void BossDefeated() { boss = null; StartCoroutine(Restore()); }
-
-        IEnumerator Restore()
-        {
-            Phase = Phase.Restore; Air.Dread = 0; Air.Warmth = 1; Hud.SetBoss(""); Hud.SetGoal("기억이 제자리로 돌아가요"); Sfx.MusicMood(1f, .5f);
-            yield return new WaitForSeconds(1.2f);
-            Ball.Freeze(true);
-            var items = Ball.ReleaseAll();
-            foreach (var it in Item.All) if (!it.absorbed && (it.transform.position - it.HomePos).sqrMagnitude > .5f) { it.OnAbsorbed(); items.Add(it); }
-            var from = new Vector3[items.Count]; var rot = new Quaternion[items.Count]; var sc = new Vector3[items.Count];
-            for (int i = 0; i < items.Count; i++) { from[i] = items[i].transform.position; rot[i] = items[i].transform.rotation; sc[i] = items[i].transform.localScale; }
-            float r0 = Ball.Radius; int landed = 0;
-            for (float t = 0; t < 4.2f; t += Time.deltaTime)
+            var st = new int[3]; string hint = null; int carry = 0; string tail = banked < 3 ? "" : null;
+            for (int i = 0; i < 3; i++)
             {
-                Ball.SetRadius(Mathf.Lerp(r0, .8f, t / 3f));
-                Ball.transform.position = new Vector3(Ball.transform.position.x, Ball.Radius, Ball.transform.position.z);
-                int done = 0;
-                for (int i = 0; i < items.Count; i++)
-                {
-                    float k = Mathf.Clamp01((t - 1.8f * i / items.Count) / 2.2f);
-                    if (k >= 1) done++;
-                    float e = 1 - (1 - k) * (1 - k) * (1 - k); var tr = items[i].transform;
-                    tr.position = Vector3.Lerp(from[i], items[i].HomePos, e) + Vector3.up * Mathf.Sin(k * Mathf.PI) * 9f;
-                    tr.rotation = Quaternion.Slerp(rot[i], items[i].HomeRot, e);
-                    tr.localScale = Vector3.Lerp(sc[i], items[i].HomeScale, e);
-                }
-                if (done > landed + 4) { landed = done; Sfx.Play("pop", .8f + .8f * done / items.Count); }
-                World.LightTree(.6f + .4f * t / 4.2f);
-                yaw += Time.deltaTime * 14f;
-                yield return null;
+                st[i] = Map.Banked[i] ? 2 : Map.fragments[i].Absorbed ? 1 : 0; if (st[i] == 1) carry++;
+                if (st[i] == 0 && hint == null && Map.Awake_[i]) hint = Loc.T(Map.info.memories[i]) + (ball.Radius < Map.fragments[i].need ? Loc.F(" ({0}까지 커지면 품어요)", Hud.Cm(Map.fragments[i].need)) : "") + ": " + Loc.T(Map.info.hints[i]);
             }
-            World.LightTree(1); Air.Flash(1.2f); Fx.Memory.PlayFeedbacks(); Sfx.Play("sting"); Kick(.6f);
-            for (int i = 0; i < 4; i++) { Confetti(Quaternion.Euler(0, i * 90, 0) * Vector3.forward * 6f + Vector3.up * 4, 50); yield return new WaitForSeconds(.3f); }
-            yield return new WaitForSeconds(1f);
-
-            Phase = Phase.Outro; Hud.ShowPlay(false);
-            bool last = StageIndex >= Stages.All.Length - 1;
-            PlayerPrefs.SetInt(SaveKey, Mathf.Max(PlayerPrefs.GetInt(SaveKey, 0), Mathf.Min(StageIndex + 1, Stages.All.Length - 1))); PlayerPrefs.Save();
-            var s = Stages.All[StageIndex]; int next = StageIndex + 1;
-            if (!last) Hud.Card("되찾은 기억", s.outro, ("다음 스노우볼", () => Go(next)), ("처음으로", ToTitle));
-            else Hud.Card("되찾은 기억", s.outro, ("계속", () => Hud.Card("다음 스노우볼은 아직 얼어 있어요", "여기까지가 첫 번째 버전이에요.\n\n플레이해 줘서 고마워요.\n메리 크리스마스!", ("처음으로", ToTitle))));
+            hud.SetSlots(st, Map.info.icons);
+            if (Phase == Phase.Boss) return;
+            if (wishing) { var w = Map.info.wishes[wish]; hud.SetGoal(Loc.F("마을의 소원 {0}/3", wish + 1) + "\n" + Loc.T(w.text) + "  " + Mathf.Min(wishCount, w.count) + "/" + w.count + (w.kind == WishKind.Size ? "cm" : "")); }
+            else hud.SetGoal(carry > 0 ? "기억을 품었어요!\n떨어뜨리기 전에 광장의 트리로!" : hint ?? tail ?? "");
         }
 
-        void ToTitle() => StartCoroutine(Transition(() => { LoadWorld(StageIndex); ShowTitle(); }));
+        // ---------- 소원 ----------
+        void Count(WishKind kind, string item, int value, bool set = false)
+        {
+            if (!wishing || Phase != Phase.Collect) return; var w = Map.info.wishes[wish]; if (w.kind != kind || kind == WishKind.Collect && w.item != item) return;
+            int before = wishCount; wishCount = set ? Mathf.Max(wishCount, value) : wishCount + value; if (wishCount == before) return;
+            if (wishCount < w.count) { RefreshGoal(); return; }
+            wishing = false; Map.Wake(wish); var mp = Map.fragments[wish].transform.position; mp.y = 0; Map.frost.Push(Mathf.Max(6f, mp.magnitude + 9f - Map.frost.Radius)); Sfx.Play("bank", 1.15f); air.Flash(.6f); fx.Memory.PlayFeedbacks(); hud.Banner(Loc.F("{0} 깨어남!", Loc.T(Map.info.memories[wish]))); AddEnergy(.4f); RefreshGoal();
+        }
+        public void OnImpBroken() => Count(WishKind.Imps, null, 1);
+
+        // ---------- 품기와 콤보 ----------
+        public void Absorb(Item it)
+        {
+            bool air = it.Airborne && !it.consumed || it.consumed; float need = it.need; bool frag = it.fragment >= 0; string cry = it.cry; var at = ball.Pos + Vector3.up * (ball.Radius + .6f);
+            foreach (var o in Map.Items) if (o && !o.Absorbed && o.support == it) o.Toss(Vector3.up * 6f);
+            float bonus = 1f; if (it.consumed) OnImpBroken(); else Count(WishKind.Collect, it.kind, 1);
+            if (air && !frag)
+            {
+                Combo++; comboLeft = comboTime; if (!it.consumed) Count(WishKind.Catch, null, 1); Count(WishKind.Combo, null, Combo, true); bestCombo = Mathf.Max(bestCombo, Combo); bonus = 1f + Mathf.Min(Combo, 10) * .15f;
+                int[] scale = { 0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24 }; Sfx.Play("catch", Mathf.Pow(2f, scale[Mathf.Min(Combo - 1, 10)] / 12f) * .8f, .5f, 0f);
+                fx.Catch.PlayFeedbacks(); hud.SetCombo(Combo, 1f); sparkle.transform.position = ball.Pos; sparkle.Emit(10);
+                if (Combo % 5 == 0) { hud.Float(Loc.F("{0}연속 낚아채기!", Combo), at + Vector3.up, Palette.Gold, 52); Sfx.Play("sting", 1.2f, .4f); AddEnergy(.15f); }
+            }
+            else Sfx.Play("pop", Mathf.Clamp(1.6f - need * .4f, .5f, 1.6f), .6f);
+            ball.Attach(it, bonus); Count(WishKind.Size, null, Mathf.RoundToInt(ball.Radius * 200f), true); if (!wishing) RefreshGoal(); AddEnergy((.012f + Mathf.Min(need, 2f) * .028f) * (air ? 1.4f : 1f));
+            hud.PopSize();
+            if (cry.Length > 0) hud.Float(cry, at, Palette.Cream, need > 1f ? 40 : 30);
+            if (need > 1.1f && need < 40f) { Kick(.4f); fx.BigGulp.PlayFeedbacks(); }
+            if (!frag) return;
+            Sfx.Play("sting"); fx.Memory.PlayFeedbacks(); air_flash(); Confetti(ball.Pos, 30); hud.Float(Map.info.memories[it.fragment] + "!", at + Vector3.up, Palette.Gold, 56); RefreshGoal();
+        }
+        void air_flash() => air.Flash(.9f);
+        public void OnFragmentDropped(Item it) { hud.Float(Loc.F("앗, {0}! 떨어뜨렸어요", Loc.T(Map.info.memories[it.fragment])), ball.Pos + Vector3.up * 3f, Palette.Red, 40); RefreshGoal(); }
+        public void AddEnergy(float v) { if (v > 0 && Has(Perk.Glitter)) v *= 1.4f; Energy = Mathf.Clamp(Energy + v, 0, maxEnergy); }
+        public void BreakCombo() { Combo = 0; hud.SetCombo(0, 0); }
 
         // ---------- 흔들기 ----------
-        public void Shake()
+        public void PressShake()
         {
-            if (!WorldLive || shakeWait > 0) return;
-            shakeWait = shakeCooldown;
-            Kick(2f); Fx.ShakeGlobe.PlayFeedbacks(); Sfx.Play("shake"); burst.transform.position = Vector3.up * .5f; burst.Emit(500);
-            Ball.Launch(Ball.Velocity + Vector3.up * 5.5f);
-            int cries = 0;
-            for (int i = Item.All.Count - 1; i >= 0; i--)
-            {
-                var it = Item.All[i];
-                if (it.absorbed || !it.canToss || it.need > 1.3f) continue;
-                var v = Random.insideUnitSphere * 3f + Vector3.up * Random.Range(6f, 10f);
-                if (it.support) { var d = -it.support.transform.position; d.y = 0; v = d.normalized * 8f + Vector3.up * 5f; it.support = null; }
-                it.Toss(v);
-                if (it.walker && cries < 3 && (it.transform.position - Ball.transform.position).sqrMagnitude < 500f) { cries++; Hud.Float(it.fragment >= 0 ? "히이잉?!" : "또 흔들었어?!", it.transform.position + Vector3.up * 2.5f, Palette.Cream, 28); }
-            }
-            foreach (var h in World.Heaters) h.off = 7f;
-            if (Item.All.Count < 260)
-                for (int i = 0; i < 8; i++)
-                {
-                    var o = Random.insideUnitCircle.normalized * Random.Range(4f, 14f); var p = Ball.transform.position + new Vector3(o.x, 0, o.y); p.y = 0;
-                    p = Vector3.ClampMagnitude(p, World.Radius - 3f);
-                    if (p.magnitude < 5f) p = p.normalized * 6f;
-                    var c = World.Candy(p); c.SetHome(); c.transform.position = p + Vector3.up * Random.Range(9f, 14f); c.Toss(Vector3.down * 2f);
-                }
-            if (boss) boss.TryFlip();
+            if (Phase == Phase.Title) { TitleStart(); return; }
+            if (hud.CardOpen) { hud.PressPrimary(); return; }
+            if (!WorldLive) return;
+            charging = true; Charge = 0;
+        }
+        public void ReleaseShake()
+        {
+            if (!charging) return;
+            charging = false; time.NormalTimeScale = Paused ? 0 : 1; float c = Charge; Charge = 0; aimArrow.gameObject.SetActive(false);
+            if (!WorldLive) return;
+            if (c >= bigHold && Energy >= 1f) BigShake(ShakeDir()); else Tap();
+        }
+        Vector3 ShakeDir() { var d = ball.WishDir(); return d.sqrMagnitude > .1f ? d.normalized : Vector3.zero; }
+
+        public void Tap()
+        {
+            if (tapWait > 0) return;
+            if (Energy < tapCost) { hud.Warn("눈가루가 부족해요. 물건을 품어 모아요"); Sfx.Play("click", .6f); return; }
+            Energy -= tapCost; tapWait = .55f; Kick(.7f); fx.Tap.PlayFeedbacks(); Sfx.Play("tap");
+            ball.Launch(new Vector3(ball.Velocity.x, 9f, ball.Velocity.z)); snowBurst.transform.position = ball.Flat; snowBurst.Emit(50); Map.Tap(8f + ball.Radius * 1.5f);
+        }
+        public void BigShake(Vector3 dir)
+        {
+            Energy -= 1f; tapWait = .8f; Kick(2.4f, dir); fx.ShakeGlobe.PlayFeedbacks(); Sfx.Play("bigshake", 1f, .9f); Sfx.Duck(.12f); air.Storm();
+            ball.Launch(ball.Velocity * .5f + dir * 5f + Vector3.up * 9f); ball.Protect(.6f); Map.BigShake(dir);
+            int n = 6 + Mathf.RoundToInt(ball.Radius * 2f);
+            if (Loose(false) < 230) for (int i = 0; i < n; i++) Rain(i % 4 == 0 ? assets.gifts : assets.candies, 5f, 15f);
+            MMTimeScaleEvent.Trigger(MMTimeScaleMethods.For, .4f, .45f, true, 8f, false);
+            int cries = 0; string[] say = { "또 흔들었어?!", "으아아악!", "멀미 나!", "꽉 잡아!" };
+            foreach (var it in Map.Items) if (it && cries < 3 && !it.Absorbed && it.need < .9f && it.GetComponent<Walker>() && (it.transform.position - ball.Pos).sqrMagnitude < 400f) hud.Float(say[Random.Range(0, say.Length)], it.transform.position + Vector3.up * (2f + cries++), Palette.Cream, 28);
+        }
+        /// <summary>아직 품지 않은 물건의 수. inside면 서리 안쪽의 품을 수 있는 것만 센다.</summary>
+        int Loose(bool inside)
+        {
+            int n = 0; foreach (var it in Map.Items) if (it && !it.Absorbed && it.gameObject.activeInHierarchy && (!inside || it.need < ball.Radius && it.fragment < 0 && !Map.frost.Covers(it.transform.position))) n++; return n;
+        }
+        void Rain(GameObject[] from, float near, float far)
+        {
+            var o = Random.insideUnitCircle.normalized * Random.Range(near, far); var p = ball.Flat + new Vector3(o.x, 0, o.y); p = Vector3.ClampMagnitude(p, Mathf.Min(Map.radius, Map.frost.Radius) - 4f); if (p.magnitude < 5f) p = p.normalized * 6f + Vector3.right * .1f;
+            Map.Spawn(from[Random.Range(0, from.Length)], p + Vector3.up * Random.Range(11f, 17f), Vector3.down * 2f);
         }
 
-        public void Kick(float force) => impulse.GenerateImpulseWithVelocity(new Vector3(Random.Range(-.5f, .5f), -1f, 0) * force * (.5f + (Ball ? Ball.Radius * .25f : 0)));
+        // ---------- 트리에 기억 되돌리기 ----------
+        void TryBank()
+        {
+            if (Phase != Phase.Collect || ball.Flat.magnitude > 8.5f + ball.Radius) return;
+            for (var f = ball.TakeFragment(); f; f = ball.TakeFragment())
+            {
+                f.transform.SetParent(Map.contents, true); Map.Banked[f.fragment] = true; banked++; StartCoroutine(FlyToTree(f, banked));
+                Map.frost.Push(8f); AddEnergy(.5f); wish = banked; wishCount = 0; wishing = banked < 3; Map.SetWarmth(banked * .22f); air.Warmth = banked * .22f; air.Flash(1f); Sfx.Play("bank"); fx.Memory.PlayFeedbacks();
+                hud.Float(Loc.F("{0}, 제자리로!", Loc.T(Map.info.memories[f.fragment])), Vector3.up * 6f, Palette.Gold, 52);
+            }
+            RefreshGoal();
+            if (banked >= 3) StartCoroutine(BossSoon());
+        }
+        IEnumerator FlyToTree(Item f, int n)
+        {
+            var a = f.transform.position; var s = f.transform.localScale; float ang = n * 2.1f; var b = new Vector3(Mathf.Cos(ang) * 1.9f, 4.4f + n * 1.6f, Mathf.Sin(ang) * 1.9f);
+            for (float t = 0; t < 1f && f; t += Time.deltaTime / 1.1f) { float e = 1 - (1 - t) * (1 - t); f.transform.position = Vector3.Lerp(a, b, e) + Vector3.up * Mathf.Sin(t * Mathf.PI) * 3f; f.transform.localScale = s; f.transform.Rotate(0, 400f * Time.deltaTime, 0); yield return null; }
+            Confetti(b, 25);
+        }
+        IEnumerator BossSoon()
+        {
+            hud.SetGoal("기억이 다 모였어요…\n그런데 땅이 울려요?"); yield return new WaitForSeconds(2f);
+            if (Phase == Phase.Collect) StartBoss();
+        }
+        public void StartBoss()
+        {
+            Phase = Phase.Boss; var s = Map.info; hud.HideSlots(); hud.SetGoal(s.bossHint); air.Dread = 1; Sfx.Play("roar"); Sfx.Music("music_boss", .36f); Kick(1.2f);
+            Map.frost.Push(20f); Map.frost.Floor = 24f; Map.frost.SpeedScale = 1.4f; safeRadius = Mathf.Max(.9f, ball.Radius * .7f); Energy = Mathf.Max(Energy, 1.5f); supply = 4f;
+            var d = -ball.Flat; d = d.sqrMagnitude < 1f ? Vector3.forward : d.normalized;
+            Boss = Instantiate(s.bossPrefab, d * 16f, Quaternion.LookRotation(-d), Map.transform).GetComponent<Boss>(); Map.Add(Boss); Boss.Enter(s.bossHp, ball.Radius);
+            hud.Banner(s.bossName);
+        }
+        public void BossDefeated() { StartCoroutine(Restore()); }
+
+        // ---------- 실패 ----------
+        public void LoseCarrot(string why)
+        {
+            if (!WorldLive) return;
+            Carrots--; lost++; hud.SetCarrots(Carrots, startCarrots + (Has(Perk.Carrot) ? 1 : 0)); snowBurst.transform.position = ball.Pos; snowBurst.Emit(200); BreakCombo();
+            if (Carrots <= 0) { GameOver(why); return; }
+            ball.Spill(99, true);
+            float r = Phase == Phase.Boss ? safeRadius : Mathf.Max(.6f, .5f + banked * .15f); var p = Quaternion.Euler(0, Random.value * 360f, 0) * Vector3.forward * 7f;
+            if (Boss) { p = -Boss.transform.position; p.y = 0; p = p.normalized * 9f; }
+            ball.SetRadius(r); ball.Place(p + Vector3.up * (r + 2f)); ball.Protect(3f); AddEnergy(.5f);
+            hud.Float(Loc.F("{0}! 당근 {1}개 남음", Loc.T(why), Carrots), p + Vector3.up * 4f, Palette.Red, 46); Sfx.Play("gameover", 1.3f, .5f); fx.Hurt.PlayFeedbacks(); RefreshGoal();
+        }
+        public void GameOver(string why)
+        {
+            if (!WorldLive) return;
+            Phase = Phase.Over; ball.Freeze(true); Sfx.Play("gameover"); Sfx.Music("music_title", .2f); Quiet(); air.Dread = 0; air.Warmth = 0; hud.ShowPlay(false); int k = StageIndex;
+            hud.Card("다시 하얗게…", Loc.F("{0}.\n\n하지만 괜찮아요.\n스노우볼은 몇 번이고 다시 흔들 수 있으니까요.", Loc.T(why)), ("다시 도전", () => Go(k)), ("창가로", ToTitle));
+        }
+        void Quiet() { Sfx.Loop("frost_loop", 0); hud.SetCold(false); time.NormalTimeScale = 1; aimArrow.gameObject.SetActive(false); charging = false; }
+
+        // ---------- 복원 ----------
+        IEnumerator Restore()
+        {
+            Phase = Phase.Restore; Quiet(); hud.SetBoss(null, 0, 0); hud.SetGoal("기억이 제자리로 돌아가요"); Sfx.Play("victory"); Sfx.Music("music_title", .5f); air.Dread = 0; air.Warmth = 1; Map.frost.Floor = 60f;
+            foreach (var i in Map.Imps) if (i) i.Shatter();
+            foreach (var p in Map.GetComponentsInChildren<Projectile>()) Destroy(p.gameObject);
+            for (float t = 0; t < 1.3f; t += Time.deltaTime) { Map.frost.Tick(Time.deltaTime, ball); hud.SetCold(false); yield return null; }
+            ball.Freeze(true); titleTarget.position = Vector3.up * 5f; vcam.Follow = titleTarget; pitch = 24f; var items = ball.ReleaseAll();
+            foreach (var it in Map.Items) if (it && !it.Absorbed && it.fragment < 0 && it.gameObject.activeInHierarchy && (it.transform.position - it.HomePos).sqrMagnitude > .5f) { it.Absorb(); items.Add(it); }
+            int c = items.Count; var from = new Vector3[c]; var rot = new Quaternion[c]; var sc = new Vector3[c];
+            for (int i = 0; i < c; i++) { from[i] = items[i].transform.position; rot[i] = items[i].transform.rotation; sc[i] = items[i].transform.localScale; }
+            float r0 = ball.Radius; int landed = 0;
+            for (float t = 0; t < 4.2f; t += Time.deltaTime)
+            {
+                ball.SetRadius(Mathf.Lerp(r0, .8f, t / 3f)); ball.transform.position = new Vector3(ball.Pos.x, ball.Radius, ball.Pos.z); int done = 0;
+                for (int i = 0; i < c; i++)
+                {
+                    if (!items[i]) continue;
+                    float k = Mathf.Clamp01((t - 1.8f * i / c) / 2.2f); if (k >= 1) done++; float e = 1 - (1 - k) * (1 - k) * (1 - k); var tr = items[i].transform;
+                    var home = items[i].HomePos; home.y = Mathf.Min(home.y, 6f) * (home.y > 10f ? 0 : 1);
+                    tr.position = Vector3.Lerp(from[i], home, e) + Vector3.up * Mathf.Sin(k * Mathf.PI) * 9f; tr.rotation = Quaternion.Slerp(rot[i], items[i].HomeRot, e); tr.localScale = Vector3.Lerp(sc[i], items[i].HomeScale, e);
+                }
+                if (done > landed + 4) { landed = done; Sfx.Play("pop", .8f + .8f * done / c, .4f); }
+                Map.SetWarmth(.66f + .34f * t / 4.2f); yaw += Time.deltaTime * 14f; yield return null;
+            }
+            Map.SetWarmth(1); air.Flash(1.2f); fx.Memory.PlayFeedbacks(); Sfx.Play("bank"); Kick(.6f);
+            for (int i = 0; i < 4; i++) { Confetti(Quaternion.Euler(0, i * 90, 0) * Vector3.forward * 6f + Vector3.up * 4, 50); yield return new WaitForSeconds(.3f); }
+            yield return new WaitForSeconds(.8f);
+
+            Phase = Phase.Outro; hud.ShowPlay(false); int stars = 1 | (lost == 0 ? 2 : 0) | (bestCombo >= 10 ? 4 : 0);
+            Save.AddStars(StageIndex, stars); Save.Unlocked = Mathf.Max(Save.Unlocked, Mathf.Min(StageIndex + 1, stages.Length - 1)); PlayerPrefs.Save();
+            var span = System.TimeSpan.FromSeconds(runTime); string rec = Loc.F("{0}분 {1}초   ·   최고 {2}연속", (int)span.TotalMinutes, span.Seconds, bestCombo);
+            hud.Result("되찾은 기억", Map.info.outro, stars, new[] { "기억 복원", "당근 지키기", "10연속 낚아채기" }, rec, ("계속", AfterResult));
+        }
+        void AfterResult()
+        {
+            var left = new List<Perk>(); foreach (Perk p in System.Enum.GetValues(typeof(Perk))) if (!Has(p)) left.Add(p);
+            for (int i = 0; i < left.Count; i++) { int j = Random.Range(i, left.Count); (left[i], left[j]) = (left[j], left[i]); }
+            if (StageIndex >= stages.Length - 1) { titleIndex = StageIndex; hud.Card("창가의 겨울", "세 개의 크리스마스가 돌아왔어요.\n할머니가 창문을 열고 미소 지어요.\n\n\"얘, 거기 있었구나.\"\n\n메리 크리스마스!", ("창가로", ToTitle)); return; }
+            titleIndex = StageIndex + 1; int next = StageIndex + 1;
+            if (left.Count == 0) { Go(next); return; }
+            hud.ChoosePerk(left.GetRange(0, Mathf.Min(3, left.Count)), p => { Perks.Give(p); PlayerPrefs.Save(); Sfx.Play("bank"); Go(next); });
+        }
+        public void ToTitle() => StartCoroutine(Transition(ShowTitle));
+
+        // ---------- 공용 효과 ----------
+        public void Kick(float force, Vector3 dir = default)
+        {
+            var v = dir.sqrMagnitude > .1f ? cam.transform.InverseTransformDirection(dir) * .8f + Vector3.down * .5f : new Vector3(Random.Range(-.5f, .5f), -1f, 0);
+            impulse.GenerateImpulseWithVelocity(v * force * (.5f + (ball ? ball.Radius * .22f : 0)));
+        }
         public void Confetti(Vector3 p, int n) { confetti.transform.position = p; confetti.Emit(n); }
+        public void Burst(Vector3 p, int n, bool ice) { var b = ice ? iceBurst : snowBurst; b.transform.position = p; b.Emit(n); }
 
         public bool Target(out Vector3 p)
         {
             p = Vector3.zero;
-            if (Phase == Phase.Return) return true;
-            if (Phase == Phase.Boss) { if (!boss) return false; p = boss.transform.position; return true; }
+            if (Phase == Phase.Boss) { if (!Boss) return false; p = Boss.transform.position; return true; }
             if (Phase != Phase.Collect) return false;
-            float best = float.MaxValue;
-            foreach (var f in World.Fragments)
+            float best = float.MaxValue; bool carry = false;
+            for (int i = 0; i < 3; i++)
             {
-                if (f.absorbed) continue;
-                float d = (f.transform.position - Ball.transform.position).sqrMagnitude;
-                if (d < best) { best = d; p = f.transform.position; }
+                var f = Map.fragments[i]; if (Map.Banked[i]) continue; if (f.Absorbed) { carry = true; continue; }
+                if (!f.gameObject.activeInHierarchy) continue;
+                float d = (f.transform.position - ball.Pos).sqrMagnitude; if (d < best) { best = d; p = f.transform.position; }
             }
+            if (carry && (best == float.MaxValue || ball.Flat.sqrMagnitude < best)) { p = Vector3.zero; return true; }
             return best < float.MaxValue;
         }
 
         void SetPaused(bool on)
         {
-            Paused = on; time.NormalTimeScale = on ? 0 : 1;
-            if (on) Hud.Card("잠깐 멈춤", World.Info.rule, ("계속하기", () => SetPaused(false)), ("이 스노우볼 다시", () => Go(StageIndex)), ("처음으로", ToTitle));
-            else Hud.HideCard();
+            Paused = on; time.NormalTimeScale = on ? 0 : 1; charging = false; Charge = 0; aimArrow.gameObject.SetActive(false); int k = StageIndex;
+            if (on) hud.Card("잠깐 멈춤", Map.info.rule, ("계속하기", () => SetPaused(false)), ("다시 시작", () => Go(k)), ("창가로", ToTitle)); else hud.HideCard();
         }
-        void UnpauseTime() { Paused = false; time.NormalTimeScale = 1; }
-
-        void Follow(Transform t) { vcam.Follow = t; vcam.PreviousStateIsValid = false; }
+        void Unpause() { Paused = false; time.NormalTimeScale = 1; }
 
         void Update()
         {
-            bool live = WorldLive;
-            bool locked = live && !Hud.CardOpen;
-            Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None; Cursor.visible = !locked;
-            float dt = Time.deltaTime;
-            if (Ball) Ball.Move = live ? move.ReadValue<Vector2>() : Vector2.zero;
+            bool live = WorldLive, locked = live && !hud.CardOpen; float dt = Time.deltaTime, un = Time.unscaledDeltaTime;
+            Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None; Cursor.visible = !locked; Sfx.Tick();
+            var mv = move.ReadValue<Vector2>();
+            if (Phase == Phase.Title) { if (Mathf.Abs(mv.x) > .5f && Mathf.Abs(lastMove.x) <= .5f) TitleMove(mv.x > 0 ? 1 : -1); }
+            lastMove = mv;
+            if (live && mv.sqrMagnitude > .001f || !Driven) ball.Move = live ? mv : Vector2.zero;
             if (live)
             {
-                var l = look.ReadValue<Vector2>() * lookSpeed;
-                yaw += l.x; pitch = Mathf.Clamp(pitch - l.y, 10, 70);
-                shakeWait -= dt;
-                World.Tick(Ball, dt);
-                if (Phase == Phase.Return)
+                var l = look.ReadValue<Vector2>() * lookSpeed; yaw += l.x; pitch = Mathf.Clamp(pitch - l.y, 6, 70);
+                runTime += dt; tapWait -= dt; Energy = Mathf.Min(maxEnergy, Energy + dt * idleEnergy * (Phase == Phase.Boss ? 1.6f : 1f));
+                if (comboLeft > 0f && (comboLeft -= dt) <= 0f) BreakCombo(); else if (Combo > 0) hud.SetCombo(Combo, comboLeft / comboTime);
+                if (charging) { Charge += un; if (Charge > .18f) time.NormalTimeScale = .35f; }
+                bool ready = charging && Charge >= bigHold && Energy >= 1f; if (aimArrow.gameObject.activeSelf != ready) { aimArrow.gameObject.SetActive(ready); if (ready) Sfx.Play("tap", 1.5f, .4f); }
+                if (ready)
                 {
-                    var f = Ball.transform.position; f.y = 0;
-                    if (f.magnitude < 9f + Ball.Radius) StartBoss();
+                    var d = ShakeDir(); bool any = d != Vector3.zero; aimArrow.position = ball.Flat + Vector3.up * .12f + d * (ball.Radius + 2.6f); aimArrow.localScale = Vector3.one * (any ? 1f + ball.Radius * .5f : .01f);
+                    if (any) aimArrow.rotation = Quaternion.LookRotation(d);
                 }
-                if (boss) Hud.SetBoss("망각의 제설차  " + new string('■', boss.Hp) + new string('□', Mathf.Max(0, World.Info.bossHp - boss.Hp)));
+                Map.Tick(dt); if (!WorldLive) return;
+                TryBank();
+                if (Phase == Phase.Boss && Boss) { hud.SetBoss(Map.info.bossName, Boss.Hp, Boss.MaxHp); if ((supply -= dt) < 0f) { supply = 6f; if (Loose(false) < 240) for (int i = 0; i < 4; i++) Rain(i == 0 ? assets.gifts : assets.candies, 4f, 14f); } }
+                if (Phase == Phase.Collect && (supply -= dt) < 0f) { supply = 5f; if (Loose(true) < 24) for (int i = 0; i < 5; i++) Rain(i < 2 ? assets.gifts : assets.candies, 4f, 12f); }   // 가까이에 품을 것이 모자라면 하늘에서 채워 준다
+                if ((sparkWait -= dt) < 0f)
+                {   // 지금 낚아챌 수 있는 것에 금빛이 돈다
+                    sparkWait = .07f; int n = 0; var ep = new ParticleSystem.EmitParams();
+                    foreach (var it in Map.Items) { if (!it || !it.Airborne || it.Absorbed || it.NeedNow > ball.Radius) continue; ep.position = it.transform.position + Random.insideUnitSphere * .5f * (.6f + it.need); sparkle.Emit(ep, 1); if (++n > 36) break; }
+                }
+                hud.SetEnergy(Energy / maxEnergy, charging ? Mathf.Clamp01(Charge / bigHold) : 0f, Energy >= 1f); hud.SetFrost(1f - Mathf.InverseLerp(Map.frost.loseAt, Map.radius, Map.frost.Radius));
             }
             bool title = Phase == Phase.Title;
-            if (title) { yaw += Time.unscaledDeltaTime * 5f; }
+            if (title) { titleX = Mathf.Lerp(titleX, titleIndex * spacing, 1f - Mathf.Exp(-4f * un)); titleTarget.position = new Vector3(titleX, 2f, 0); }
             yaw = Mathf.Repeat(yaw + 180f, 360f) - 180f;
-            float want = title ? 150f : Phase == Phase.Restore || Phase == Phase.Outro ? 30f : 5.5f + Ball.Radius * 5f;
-            orbit.Radius = title ? want : Mathf.Lerp(Mathf.Min(orbit.Radius, 60f), want, 1f - Mathf.Exp(-3f * Time.unscaledDeltaTime));
-            orbit.HorizontalAxis.Value = yaw; orbit.VerticalAxis.Value = title ? 14f : pitch;
-            aim.TargetOffset = title ? Vector3.zero : Vector3.up * (Ball.Radius * .9f);
+            float want = title ? 212f : Phase == Phase.Restore || Phase == Phase.Outro ? 36f : 5.5f + ball.Radius * 5f + (charging && Charge > .18f ? 3f + ball.Radius * 1.5f : 0f) + (Phase == Phase.Boss ? 3f : 0f);
+            orbit.Radius = title ? want : Mathf.Lerp(Mathf.Min(orbit.Radius, 60f), want, 1f - Mathf.Exp(-3.5f * un));
+            orbit.HorizontalAxis.Value = title ? Mathf.Sin(Time.unscaledTime * .22f) * 11f : yaw; orbit.VerticalAxis.Value = title ? 5f + Mathf.Sin(Time.unscaledTime * .17f) * 2f : pitch;
+            aim.TargetOffset = title || vcam.Follow == titleTarget ? Vector3.zero : Vector3.up * (ball.Radius * .9f);
+            var lens = vcam.Lens; lens.Dutch = Mathf.Lerp(lens.Dutch, charging && Charge > .18f ? -ball.Move.x * 7f + Mathf.Sin(Time.unscaledTime * 38f) * .7f : 0f, 1f - Mathf.Exp(-9f * un)); vcam.Lens = lens;
         }
+        /// <summary>자동 점검이 눈덩이를 대신 몰 때만 켠다.</summary>
+        public static bool Driven;
     }
 }

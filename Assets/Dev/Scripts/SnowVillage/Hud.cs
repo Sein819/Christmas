@@ -2,179 +2,158 @@ using System;
 using System.Collections.Generic;
 using MoreMountains.Feedbacks;
 using UnityEngine;
-using UnityEngine.EventSystems;
-using UnityEngine.InputSystem.UI;
 using UnityEngine.UI;
 
 namespace SnowVillage
 {
-    /// <summary>화면 표시 전부. 글꼴은 Windows 기본 한글 글꼴을 쓴다.</summary>
+    /// <summary>화면 표시 전부. 모양과 위치는 씬의 HUD 캔버스에서 바꾸고, 여기서는 값만 채운다.</summary>
     public class Hud : MonoBehaviour
     {
         class Pop { public Text text; public Vector3 pos; public float t; }
+        [Header("제목")]
+        public GameObject title; public Text titleYear, titleName; public Image[] titleStars; public GameObject titleLock; public Button titlePrev, titleNext, titleStart, langButton; public Text titleStartText, langText;
+        [Header("플레이")]
+        public GameObject play; public Text goal, size, warn, combo, arrowDist, bossName, shakeHint; public Image[] slots, slotIcons, carrots, bells; public RectTransform goalPanel, arrow, gauge, frostFill, comboRoot, comboBar; public Image gaugeFill, gaugeGlow, coldOverlay; public GameObject bossRoot, frostRoot;
+        [Header("알림")]
+        public RectTransform banner; public Text bannerText; public Text floatTemplate;
+        [Header("카드")]
+        public RectTransform card; public Text cardTitle, cardBody, cardNote; public Button[] cardButtons; public Text[] cardLabels; public GameObject resultRow; public Image[] resultStars; public Text[] resultLabels;
+        [Header("선물 고르기")]
+        public RectTransform perkRoot; public Button[] perkButtons; public Image[] perkIcons; public Text[] perkNames, perkTexts; public Sprite[] perkSprites;
+        [Header("그림")]
+        public Sprite medalOn, medalOff, carrotOn, carrotOff, starOn, starOff, bellOn, bellOff; public Image fade;
 
-        Font font;
-        RectTransform canvas, play, card, cardButtons, arrow, shakeFill, slots;
-        Text goal, size, warn, cardTitle, cardBody, shakeLabel, arrowDist, bossHp;
-        readonly Text[] slot = new Text[3];
         readonly List<Pop> pops = new List<Pop>();
-        readonly MMSpringFloat cardSpring = new MMSpringFloat { Damping = .6f, Frequency = 3.5f };
-        readonly MMSpringFloat sizeSpring = new MMSpringFloat { Damping = .4f, Frequency = 5f };
-        Image fade; float fadeTo, warnTime, shownSize;
-        Action primary;
-        public bool CardOpen => card.gameObject.activeSelf;
+        readonly MMSpringFloat cardSpring = new MMSpringFloat { Damping = .55f, Frequency = 3.2f }, sizeSpring = new MMSpringFloat { Damping = .4f, Frequency = 5f }, comboSpring = new MMSpringFloat { Damping = .35f, Frequency = 6f }, gaugeSpring = new MMSpringFloat { Damping = .3f, Frequency = 5f };
+        float fadeTo, warnTime, shownSize = .5f, bannerTime, energy, charge, lastEnergy; bool cold, canBig; int lastCombo; Action primary; int[] slotState = { -1, -1, -1 };
+        readonly List<(Text text, string ko)> labels = new List<(Text, string)>();
+        static readonly Color Dim = new Color(1, 1, 1, .28f);
 
+        public bool CardOpen => card.gameObject.activeSelf || perkRoot.gameObject.activeSelf;
         public static string Cm(float radius) => Mathf.RoundToInt(radius * 200f) + "cm";
 
-        public void Build()
+        public void Begin()
         {
-            font = Font.CreateDynamicFontFromOSFont(new[] { "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "Noto Sans CJK KR", "Arial" }, 40);
-            var c = gameObject.AddComponent<Canvas>(); c.renderMode = RenderMode.ScreenSpaceOverlay;
-            var s = gameObject.AddComponent<CanvasScaler>(); s.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; s.referenceResolution = new Vector2(1920, 1080); s.matchWidthOrHeight = .5f;
-            gameObject.AddComponent<GraphicRaycaster>();
-            canvas = (RectTransform)transform;
-            var es = new GameObject("EventSystem"); es.transform.SetParent(transform.parent, false);
-            es.AddComponent<EventSystem>(); es.AddComponent<InputSystemUIInputModule>();
-
-            play = Rect("Play", canvas, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            Panel(play, "GoalBack", new Vector2(0, 1), new Vector2(40, -36), new Vector2(660, 190), new Vector2(0, 1));
-            goal = Label(play, "", 32, Palette.Cream, TextAnchor.UpperLeft, new Vector2(0, 1), new Vector2(66, -54), new Vector2(610, 90), new Vector2(0, 1));
-            for (int i = 0; i < 3; i++)
-                slot[i] = Label(play, "", 26, Palette.SnowShade, TextAnchor.MiddleLeft, new Vector2(0, 1), new Vector2(66 + i * 205, -168), new Vector2(205, 40), new Vector2(0, 1));
-            size = Label(play, "", 64, Palette.Snow, TextAnchor.UpperRight, new Vector2(1, 1), new Vector2(-50, -36), new Vector2(500, 90), new Vector2(1, 1));
-            bossHp = Label(play, "", 40, Palette.Orange, TextAnchor.UpperCenter, new Vector2(.5f, 1), new Vector2(0, -40), new Vector2(800, 60), new Vector2(.5f, 1));
-            warn = Label(play, "", 38, Palette.Orange, TextAnchor.MiddleCenter, new Vector2(.5f, 0), new Vector2(0, 230), new Vector2(1200, 60), new Vector2(.5f, 0));
-            var back = Panel(play, "ShakeBack", new Vector2(.5f, 0), new Vector2(0, 90), new Vector2(420, 26), new Vector2(.5f, 0));
-            shakeFill = Rect("Fill", back, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero); shakeFill.gameObject.AddComponent<Image>().color = Palette.Gold;
-            shakeLabel = Label(play, "", 26, Palette.Cream, TextAnchor.MiddleCenter, new Vector2(.5f, 0), new Vector2(0, 126), new Vector2(700, 40), new Vector2(.5f, 0));
-            Label(play, "WASD 구르기   Space 흔들기   Shift 돌진   Esc 일시정지", 22, Palette.SnowShade, TextAnchor.MiddleCenter, new Vector2(.5f, 0), new Vector2(0, 44), new Vector2(1000, 34), new Vector2(.5f, 0));
-            var arrowText = Label(play, "▲", 58, Palette.Gold, TextAnchor.MiddleCenter, Vector2.one * .5f, Vector2.zero, new Vector2(80, 80), Vector2.one * .5f);
-            arrow = arrowText.rectTransform;
-            arrowDist = Label(play, "", 24, Palette.Cream, TextAnchor.MiddleCenter, Vector2.one * .5f, Vector2.zero, new Vector2(120, 34), Vector2.one * .5f);
-
-            card = Panel(canvas, "Card", Vector2.one * .5f, Vector2.zero, new Vector2(980, 760), Vector2.one * .5f);
-            card.GetComponent<Image>().raycastTarget = true;
-            cardTitle = Label(card, "", 56, Palette.Gold, TextAnchor.MiddleCenter, new Vector2(.5f, 1), new Vector2(0, -50), new Vector2(900, 90), new Vector2(.5f, 1));
-            cardBody = Label(card, "", 31, Palette.Snow, TextAnchor.MiddleCenter, new Vector2(.5f, 1), new Vector2(0, -150), new Vector2(880, 430), new Vector2(.5f, 1));
-            cardButtons = Rect("Buttons", card, new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 34), new Vector2(0, 34 + 110));
-            card.gameObject.SetActive(false);
-
-            var f = Rect("Fade", canvas, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            fade = f.gameObject.AddComponent<Image>(); fade.color = Palette.Ink; fade.raycastTarget = false;
-            sizeSpring.MoveToInstant(1); play.gameObject.SetActive(false);
+            foreach (var t in GetComponentsInChildren<Text>(true)) if (Loc.Has(t.text)) labels.Add((t, t.text));
+            langButton.onClick.AddListener(() => { Sfx.Play("click"); Loc.Set(!Loc.English); }); Loc.Changed += Relabel; Relabel();
+            foreach (var s in new[] { cardSpring, sizeSpring, comboSpring, gaugeSpring }) s.MoveToInstant(1f);
+            floatTemplate.gameObject.SetActive(false); card.gameObject.SetActive(false); perkRoot.gameObject.SetActive(false); banner.gameObject.SetActive(false); play.SetActive(false); comboRoot.gameObject.SetActive(false); fade.gameObject.SetActive(true);
+            titlePrev.onClick.AddListener(() => Game.I.TitleMove(-1)); titleNext.onClick.AddListener(() => Game.I.TitleMove(1)); titleStart.onClick.AddListener(() => Game.I.TitleStart());
         }
 
-        RectTransform Rect(string name, Transform parent, Vector2 min, Vector2 max, Vector2 offMin, Vector2 offMax)
+        /// <summary>언어를 바꾸면 고정된 글을 다시 쓴다.</summary>
+        void Relabel() { foreach (var (t, ko) in labels) t.text = Loc.T(ko); langText.text = Loc.English ? "한국어" : "English"; if (Game.I.Phase == Phase.Title) Game.I.RefreshTitle(); }
+
+        // ---------- 제목 ----------
+        public void ShowTitle(bool on) => title.SetActive(on);
+        public void SetTitle(string year, string name, int stars, bool locked, bool prev, bool next)
         {
-            var r = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
-            r.SetParent(parent, false); r.anchorMin = min; r.anchorMax = max; r.offsetMin = offMin; r.offsetMax = offMax;
-            return r;
-        }
-        RectTransform Panel(Transform parent, string name, Vector2 anchor, Vector2 pos, Vector2 sizeDelta, Vector2 pivot)
-        {
-            var r = Rect(name, parent, anchor, anchor, Vector2.zero, Vector2.zero);
-            r.pivot = pivot; r.sizeDelta = sizeDelta; r.anchoredPosition = pos;
-            var im = r.gameObject.AddComponent<Image>(); var c = Palette.Ink; c.a = .78f; im.color = c; im.raycastTarget = false;
-            return r;
-        }
-        Text Label(Transform parent, string s, int fs, Color c, TextAnchor a, Vector2 anchor, Vector2 pos, Vector2 sizeDelta, Vector2 pivot)
-        {
-            var r = Rect("Text", parent, anchor, anchor, Vector2.zero, Vector2.zero);
-            r.pivot = pivot; r.sizeDelta = sizeDelta; r.anchoredPosition = pos;
-            var t = r.gameObject.AddComponent<Text>();
-            t.font = font; t.fontSize = fs; t.color = c; t.alignment = a; t.text = s; t.raycastTarget = false;
-            t.horizontalOverflow = HorizontalWrapMode.Wrap; t.verticalOverflow = VerticalWrapMode.Overflow; t.lineSpacing = 1.12f;
-            var sh = r.gameObject.AddComponent<Shadow>(); sh.effectColor = Palette.Ink; sh.effectDistance = new Vector2(2, -2);
-            return t;
+            titleYear.text = Loc.T(year); titleName.text = Loc.T(name); titleLock.SetActive(locked); titlePrev.gameObject.SetActive(prev); titleNext.gameObject.SetActive(next); titleStartText.text = Loc.T(locked ? "잠겨 있어요" : "흔들어 깨우기");
+            for (int i = 0; i < 3; i++) { titleStars[i].gameObject.SetActive(!locked); titleStars[i].sprite = (stars & (1 << i)) != 0 ? starOn : starOff; }
         }
 
-        public void ShowPlay(bool on) => play.gameObject.SetActive(on);
-        public void SetGoal(string s) => goal.text = s;
-        public void SetBoss(string s) => bossHp.text = s;
-        public void SetSlots(string[] names, World w)
+        // ---------- 플레이 ----------
+        public void ShowPlay(bool on) { play.SetActive(on); if (!on) { banner.gameObject.SetActive(false); SetCold(false); } }
+        public void SetGoal(string s) { goal.text = Loc.T(s); goalPanel.gameObject.SetActive(!string.IsNullOrEmpty(s)); }
+        public void SetSlots(int[] state, Sprite[] icons)
         {
             for (int i = 0; i < 3; i++)
             {
-                bool got = w.Fragments[i].absorbed;
-                slot[i].gameObject.SetActive(true); slot[i].text = (got ? "● " : "○ ") + names[i]; slot[i].color = got ? Palette.Gold : Palette.SnowShade;
+                slots[i].gameObject.SetActive(true); goalPanel.anchoredPosition = new Vector2(34, -134); slots[i].sprite = state[i] == 0 ? medalOff : medalOn; slotIcons[i].sprite = icons[i]; slotIcons[i].color = state[i] == 0 ? Dim : Color.white;
+                slots[i].color = state[i] == 1 ? new Color(1f, .86f, .62f) : Color.white; slotState[i] = state[i];
             }
         }
-        public void HideSlots() { foreach (var s in slot) s.gameObject.SetActive(false); }
-        /// <summary>제목 화면에서는 스노우볼이 보이도록 카드를 옆으로 비킨다.</summary>
-        public void CardSide(bool side)
+        public void HideSlots() { foreach (var s in slots) s.gameObject.SetActive(false); goalPanel.anchoredPosition = new Vector2(34, -34); }
+        public void SetCarrots(int n, int max) { for (int i = 0; i < carrots.Length; i++) { carrots[i].gameObject.SetActive(i < max); carrots[i].sprite = i < n ? carrotOn : carrotOff; } }
+        public void SetEnergy(float v, float c, bool big) { energy = v; charge = c; canBig = big; if (Mathf.FloorToInt(v * 3f + .001f) > Mathf.FloorToInt(lastEnergy * 3f + .001f)) gaugeSpring.Bump(4f); lastEnergy = v; }
+        public void SetFrost(float v) { frostFill.anchorMax = new Vector2(Mathf.Clamp01(v), 1f); frostFill.offsetMax = Vector2.zero; }
+        public void SetCold(bool on) => cold = on;
+        public void SetCombo(int n, float left)
         {
-            card.anchoredPosition = new Vector2(side ? -430f : 0f, 0f);
-            var im = card.GetComponent<Image>(); var c = im.color; c.a = side ? 0f : .86f; im.color = c;
+            bool on = n > 1; if (comboRoot.gameObject.activeSelf != on) comboRoot.gameObject.SetActive(on);
+            if (n > lastCombo) comboSpring.Bump(7f); lastCombo = n; if (!on) return;
+            combo.text = Loc.F("{0}연속", n); comboBar.anchorMax = new Vector2(Mathf.Clamp01(left), 1f); comboBar.offsetMax = Vector2.zero;
         }
-        public void Warn(string s) { warn.text = s; warnTime = .25f; }
+        public void SetBoss(string name, int hp, int max)
+        {
+            bool on = name != null; if (bossRoot.activeSelf != on) bossRoot.SetActive(on); if (frostRoot.activeSelf == on) frostRoot.SetActive(!on); if (!on) return;
+            bossName.text = Loc.T(name); for (int i = 0; i < bells.Length; i++) { bells[i].gameObject.SetActive(i < max); bells[i].sprite = i < hp ? bellOn : bellOff; }
+        }
+        public void Warn(string s) { warn.text = Loc.T(s); warnTime = .3f; }
         public void PopSize() => sizeSpring.Bump(2.5f);
+        public void Banner(string s) { bannerText.text = Loc.T(s); banner.gameObject.SetActive(true); bannerTime = 2.6f; }
         public void Fade(float to) => fadeTo = to;
         public void FadeInstant(float v) { fadeTo = v; SetFade(v); }
         void SetFade(float v) { var c = fade.color; c.a = v; fade.color = c; fade.enabled = v > .004f; }
-
         public void Float(string s, Vector3 world, Color c, int fs)
         {
             if (pops.Count > 14) { Destroy(pops[0].text.gameObject); pops.RemoveAt(0); }
-            var t = Label(canvas, s, fs, c, TextAnchor.MiddleCenter, Vector2.zero, Vector2.zero, new Vector2(700, 60), Vector2.one * .5f);
-            t.transform.SetSiblingIndex(0);
+            foreach (var o in pops) if ((o.pos - world).sqrMagnitude < 2f && o.t < .5f) world += Vector3.up * 1.2f;
+            var t = Instantiate(floatTemplate, floatTemplate.transform.parent); t.gameObject.SetActive(true); t.transform.SetAsFirstSibling(); t.text = Loc.T(s); t.color = c; t.fontSize = fs;
             pops.Add(new Pop { text = t, pos = world });
         }
 
-        public void Card(string title, string body, params (string label, Action act)[] buttons)
+        // ---------- 카드 ----------
+        public void Card(string head, string body, params (string label, Action act)[] b) { resultRow.SetActive(false); cardNote.text = ""; cardBody.rectTransform.anchoredPosition = new Vector2(0, 10); Open(head, body, b); }
+        public void Result(string head, string body, int stars, string[] names, string note, params (string label, Action act)[] b)
         {
-            cardTitle.text = title; cardBody.text = body;
-            for (int i = cardButtons.childCount - 1; i >= 0; i--) Destroy(cardButtons.GetChild(i).gameObject);
-            float w = Mathf.Min(420f, 900f / buttons.Length - 20f);
-            for (int i = 0; i < buttons.Length; i++)
-            {
-                var act = buttons[i].act;
-                var r = Panel(cardButtons, "Button", new Vector2(.5f, .5f), new Vector2((i - (buttons.Length - 1) * .5f) * (w + 20f), 0), new Vector2(w, 88), Vector2.one * .5f);
-                var im = r.GetComponent<Image>(); im.color = i == 0 ? Palette.Gold : Palette.SnowShade; im.raycastTarget = true;
-                var b = r.gameObject.AddComponent<Button>(); b.targetGraphic = im;
-                b.onClick.AddListener(() => { Sfx.Play("click"); act(); });
-                var l = Label(r, buttons[i].label, buttons.Length > 2 ? 26 : 32, Palette.Ink, TextAnchor.MiddleCenter, Vector2.one * .5f, Vector2.zero, new Vector2(w - 16, 84), Vector2.one * .5f);
-                l.GetComponent<Shadow>().enabled = false;
-            }
-            primary = buttons[0].act;
-            card.gameObject.SetActive(true);
-            cardSpring.MoveToInstant(.8f); cardSpring.MoveTo(1f);
+            resultRow.SetActive(true); cardNote.text = note; cardBody.rectTransform.anchoredPosition = new Vector2(0, 92);
+            for (int i = 0; i < 3; i++) { bool on = (stars & (1 << i)) != 0; resultStars[i].sprite = on ? starOn : starOff; resultLabels[i].text = Loc.T(names[i]); }
+            Open(head, body, b);
         }
-        public void HideCard() { card.gameObject.SetActive(false); primary = null; }
-        public void PressPrimary() { if (CardOpen && primary != null) { Sfx.Play("click"); primary(); } }
+        void Open(string head, string body, (string label, Action act)[] b)
+        {
+            cardTitle.text = Loc.T(head); cardBody.text = Loc.T(body); primary = b[0].act; float w = b.Length == 1 ? 380 : b.Length == 2 ? 330 : 256;
+            for (int i = 0; i < cardButtons.Length; i++)
+            {
+                bool on = i < b.Length; cardButtons[i].gameObject.SetActive(on); if (!on) continue;
+                var r = (RectTransform)cardButtons[i].transform; r.sizeDelta = new Vector2(w, 96); r.anchoredPosition = new Vector2((i - (b.Length - 1) * .5f) * (w + 16f), r.anchoredPosition.y);
+                cardLabels[i].text = Loc.T(b[i].label); cardLabels[i].resizeTextMaxSize = b.Length > 2 ? 30 : 36; var act = b[i].act; cardButtons[i].onClick.RemoveAllListeners(); cardButtons[i].onClick.AddListener(() => { Sfx.Play("click"); act(); });
+            }
+            perkRoot.gameObject.SetActive(false); card.gameObject.SetActive(true); cardSpring.MoveToInstant(.75f); cardSpring.MoveTo(1f); Sfx.Play("click", .8f, .4f);
+        }
+        public void ChoosePerk(List<Perk> list, Action<Perk> done)
+        {
+            HideCard(); perkRoot.gameObject.SetActive(true); cardSpring.MoveToInstant(.75f); cardSpring.MoveTo(1f); primary = null;
+            for (int i = 0; i < perkButtons.Length; i++)
+            {
+                bool on = i < list.Count; perkButtons[i].gameObject.SetActive(on); if (!on) continue; var p = list[i];
+                perkIcons[i].sprite = perkSprites[(int)p]; perkNames[i].text = Loc.T(Perks.Names[(int)p]); perkTexts[i].text = Loc.T(Perks.Texts[(int)p]); perkButtons[i].onClick.RemoveAllListeners(); perkButtons[i].onClick.AddListener(() => { perkRoot.gameObject.SetActive(false); done(p); });
+            }
+        }
+        public void HideCard() { card.gameObject.SetActive(false); perkRoot.gameObject.SetActive(false); primary = null; }
+        public void PressPrimary() { if (card.gameObject.activeSelf && primary != null) { Sfx.Play("click"); primary(); } }
 
         void Update()
         {
-            var gm = Game.I; float dt = Mathf.Min(.05f, Time.unscaledDeltaTime);
-            if (gm == null || fade == null || dt <= 0f) return;
+            var gm = Game.I; float dt = Mathf.Min(.05f, Time.unscaledDeltaTime); if (!gm || dt <= 0f) return;
             SetFade(Mathf.MoveTowards(fade.color.a, fadeTo, dt / .35f));
-            if (CardOpen) { cardSpring.UpdateSpringValue(dt); card.localScale = Vector3.one * cardSpring.CurrentValue; }
-            var cam = gm.Cam;
+            if (CardOpen) { cardSpring.UpdateSpringValue(dt); card.localScale = perkRoot.localScale = Vector3.one * cardSpring.CurrentValue; }
             for (int i = pops.Count - 1; i >= 0; i--)
             {
-                var p = pops[i]; p.t += Time.deltaTime;
-                if (p.t > 1.3f) { Destroy(p.text.gameObject); pops.RemoveAt(i); continue; }
-                var sp = cam.WorldToScreenPoint(p.pos + Vector3.up * p.t * 1.6f);
-                p.text.enabled = sp.z > 0; p.text.rectTransform.position = new Vector3(sp.x, sp.y, 0);
-                p.text.transform.localScale = Vector3.one * Mathf.Min(1f, p.t * 7f + .3f);
-                var c = p.text.color; c.a = Mathf.Clamp01((1.3f - p.t) * 2.5f); p.text.color = c;
+                var p = pops[i]; p.t += Time.deltaTime; if (p.t > 1.4f) { Destroy(p.text.gameObject); pops.RemoveAt(i); continue; }
+                var sp = gm.Cam.WorldToScreenPoint(p.pos + Vector3.up * p.t * 1.6f); p.text.enabled = sp.z > 0; p.text.rectTransform.position = new Vector3(sp.x, sp.y, 0); p.text.transform.localScale = Vector3.one * Mathf.Min(1f, p.t * 7f + .3f);
+                var c = p.text.color; c.a = Mathf.Clamp01((1.4f - p.t) * 2.5f); p.text.color = c;
             }
-            if (!play.gameObject.activeSelf || !gm.Ball) return;
-            sizeSpring.UpdateSpringValue(dt);
-            shownSize = Mathf.Lerp(shownSize, gm.Ball.Radius, dt * 8f);
-            size.text = Cm(shownSize); size.transform.localScale = Vector3.one * Mathf.Clamp(sizeSpring.CurrentValue, .8f, 1.4f);
-            warnTime -= dt; if (warnTime <= 0) warn.text = "";
-            shakeFill.anchorMax = new Vector2(gm.ShakeCharge, 1); shakeFill.offsetMax = Vector2.zero;
-            shakeLabel.text = gm.ShakeCharge >= 1 ? "Space: 스노우볼 흔들기!" : "흔들기 충전 중";
+            var co = coldOverlay.color; co.a = Mathf.MoveTowards(co.a, cold ? .95f : 0f, dt * 1.8f); coldOverlay.color = co; coldOverlay.enabled = co.a > .01f; gm.Air.Cold(cold);
+            if (banner.gameObject.activeSelf) { bannerTime -= dt; float k = Mathf.Clamp01((2.6f - bannerTime) * 4f) * Mathf.Clamp01(bannerTime * 3f); banner.localScale = new Vector3(k, Mathf.Lerp(.6f, 1f, k), 1f); if (bannerTime <= 0f) banner.gameObject.SetActive(false); }
+            if (!play.activeSelf) return;
 
-            bool has = gm.Target(out var target);
-            arrow.gameObject.SetActive(has); arrowDist.gameObject.SetActive(has);
+            sizeSpring.UpdateSpringValue(dt); comboSpring.UpdateSpringValue(dt); gaugeSpring.UpdateSpringValue(dt);
+            shownSize = Mathf.Lerp(shownSize, gm.Ball.Radius, dt * 8f); size.text = Cm(shownSize); size.transform.localScale = Vector3.one * Mathf.Clamp(sizeSpring.CurrentValue, .8f, 1.4f);
+            comboRoot.localScale = Vector3.one * Mathf.Clamp(comboSpring.CurrentValue, .7f, 1.5f);
+            warnTime -= dt; if (warnTime <= 0) warn.text = "";
+            gaugeFill.fillAmount = Mathf.MoveTowards(gaugeFill.fillAmount, .3f + energy * .64f, dt * 1.6f);
+            gauge.localScale = Vector3.one * Mathf.Clamp(gaugeSpring.CurrentValue + charge * .15f, .8f, 1.4f); gauge.localRotation = Quaternion.Euler(0, 0, charge > 0f ? Mathf.Sin(Time.unscaledTime * 45f) * charge * 5f : 0f);
+            var g = gaugeGlow.color; g.a = canBig ? .35f + .25f * Mathf.Sin(Time.unscaledTime * 4f) + charge * .4f : 0f; gaugeGlow.color = g;
+            shakeHint.text = Loc.T(canBig ? "꾹 눌러 크게 흔들기" : "톡 눌러 살짝 흔들기");
+            for (int i = 0; i < 3; i++) if (slotState[i] == 1) slots[i].transform.localScale = Vector3.one * (1f + .06f * Mathf.Sin(Time.unscaledTime * 6f)); else slots[i].transform.localScale = Vector3.one;
+
+            bool has = gm.Target(out var target); var to = target - gm.Ball.Pos; to.y = 0; has &= to.magnitude > 6f;
+            if (arrow.gameObject.activeSelf != has) { arrow.gameObject.SetActive(has); arrowDist.gameObject.SetActive(has); }
             if (!has) return;
-            var to = target - gm.Ball.transform.position; to.y = 0;
-            float a = Vector3.SignedAngle(gm.CameraForward, to, Vector3.up) * Mathf.Deg2Rad;
-            if (to.magnitude < 5f) { arrow.gameObject.SetActive(false); arrowDist.gameObject.SetActive(false); return; }
-            var dir = new Vector2(Mathf.Sin(a) * 520f, Mathf.Cos(a) * 330f);
-            arrow.anchoredPosition = dir; arrow.localRotation = Quaternion.Euler(0, 0, -a * Mathf.Rad2Deg);
-            arrowDist.rectTransform.anchoredPosition = dir * .86f; arrowDist.text = Mathf.RoundToInt(to.magnitude) + "m";
+            float a = Vector3.SignedAngle(gm.CameraForward, to, Vector3.up) * Mathf.Deg2Rad; var dir = new Vector2(Mathf.Sin(a) * 500f, Mathf.Cos(a) * 300f);
+            arrow.anchoredPosition = dir * (1f + .02f * Mathf.Sin(Time.unscaledTime * 7f)); arrow.localRotation = Quaternion.Euler(0, 0, -a * Mathf.Rad2Deg); arrowDist.rectTransform.anchoredPosition = dir * .86f; arrowDist.text = Mathf.RoundToInt(to.magnitude) + "m";
         }
     }
 }

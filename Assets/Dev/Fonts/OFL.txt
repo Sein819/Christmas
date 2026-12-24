@@ -1,0 +1,6 @@
+Copyright 2014-2021 Adobe (http://www.adobe.com/).
+"SnowballRoundKR.ttf" (Snowball Round KR) is a Modified Version made for this project:
+its rounded outlines are derived from Noto Sans CJK KR Thin.
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is available with a FAQ at: https://openfontlicense.org

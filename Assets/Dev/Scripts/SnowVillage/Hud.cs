@@ -11,13 +11,15 @@ namespace SnowVillage
     {
         class Pop { public Text text; public Vector3 pos; public float t; }
         [Header("제목")]
-        public GameObject title; public Text titleYear, titleName; public Image[] titleStars; public GameObject titleLock; public Button titlePrev, titleNext, titleStart, langButton; public Text titleStartText, langText;
+        public GameObject title; public Text titleYear, titleName; public Image[] titleStars; public GameObject titleLock; public Button titlePrev, titleNext, titleStart; public Text titleStartText;
         [Header("플레이")]
         public GameObject play; public Text goal, size, warn, combo, arrowDist, bossName, shakeHint; public Image[] slots, slotIcons, carrots, bells; public RectTransform goalPanel, arrow, gauge, frostFill, comboRoot, comboBar; public Image gaugeFill, gaugeGlow, coldOverlay; public GameObject bossRoot, frostRoot;
         [Header("알림")]
         public RectTransform banner; public Text bannerText; public Text floatTemplate;
         [Header("카드")]
         public RectTransform card; public Text cardTitle, cardBody, cardNote; public Button[] cardButtons; public Text[] cardLabels; public GameObject resultRow; public Image[] resultStars; public Text[] resultLabels;
+        [Header("설정")]
+        public RectTransform settings; public Button titleSettings, cardSettings, settingsClose, langKo, langEn; public Slider musicSlider, sfxSlider; public Text musicValue, sfxValue;
         [Header("선물 고르기")]
         public RectTransform perkRoot; public Button[] perkButtons; public Image[] perkIcons; public Text[] perkNames, perkTexts; public Sprite[] perkSprites;
         [Header("그림")]
@@ -35,14 +37,28 @@ namespace SnowVillage
         public void Begin()
         {
             foreach (var t in GetComponentsInChildren<Text>(true)) if (Loc.Has(t.text)) labels.Add((t, t.text));
-            langButton.onClick.AddListener(() => { Sfx.Play("click"); Loc.Set(!Loc.English); }); Loc.Changed += Relabel; Relabel();
+            settings.gameObject.SetActive(false); titleSettings.onClick.AddListener(() => ShowSettings(true)); cardSettings.onClick.AddListener(() => ShowSettings(true)); settingsClose.onClick.AddListener(() => ShowSettings(false));
+            langKo.onClick.AddListener(() => Language(false)); langEn.onClick.AddListener(() => Language(true));
+            musicSlider.SetValueWithoutNotify(Sfx.MusicLevel); sfxSlider.SetValueWithoutNotify(Sfx.SfxLevel);
+            musicSlider.onValueChanged.AddListener(v => { Sfx.SetMusicLevel(v); Levels(); }); sfxSlider.onValueChanged.AddListener(v => { Sfx.SetSfxLevel(v); Levels(); if (Time.unscaledTime > nextTest) { nextTest = Time.unscaledTime + .15f; Sfx.Play("pop"); } }); Levels();
+            Loc.Changed += Relabel; Relabel();
             foreach (var s in new[] { cardSpring, sizeSpring, comboSpring, gaugeSpring }) s.MoveToInstant(1f);
             floatTemplate.gameObject.SetActive(false); card.gameObject.SetActive(false); perkRoot.gameObject.SetActive(false); banner.gameObject.SetActive(false); play.SetActive(false); comboRoot.gameObject.SetActive(false); fade.gameObject.SetActive(true);
             titlePrev.onClick.AddListener(() => Game.I.TitleMove(-1)); titleNext.onClick.AddListener(() => Game.I.TitleMove(1)); titleStart.onClick.AddListener(() => Game.I.TitleStart());
         }
 
         /// <summary>언어를 바꾸면 고정된 글을 다시 쓴다.</summary>
-        void Relabel() { foreach (var (t, ko) in labels) t.text = Loc.T(ko); langText.text = Loc.English ? "한국어" : "English"; if (Game.I.Phase == Phase.Title) Game.I.RefreshTitle(); }
+        void Relabel() { foreach (var (t, ko) in labels) t.text = Loc.T(ko); Pick(langKo, !Loc.English); Pick(langEn, Loc.English); Game.I.OnLanguage(); }
+
+        // ---------- 설정 ----------
+        float nextTest; readonly MMSpringFloat settingsSpring = new MMSpringFloat { Damping = .6f, Frequency = 3.4f };
+        public bool SettingsOpen => settings.gameObject.activeSelf;
+        public void ShowSettings(bool on) { if (SettingsOpen == on) return; Sfx.Play("click"); settings.gameObject.SetActive(on); if (on) { settingsSpring.MoveToInstant(.8f); settingsSpring.MoveTo(1f); } else PlayerPrefs.Save(); }
+        void Language(bool english) { if (Loc.English == english) return; Sfx.Play("click"); Loc.Set(english); }
+        void Levels() { musicValue.text = Mathf.RoundToInt(Sfx.MusicLevel * 100f) + "%"; sfxValue.text = Mathf.RoundToInt(Sfx.SfxLevel * 100f) + "%"; }
+        static void Pick(Button b, bool on) { b.targetGraphic.color = on ? Color.white : new Color(1, 1, 1, .32f); }
+        /// <summary>멈춤 카드에만 설정 단추를 보여 준다.</summary>
+        public void CardSettings(bool on) => cardSettings.gameObject.SetActive(on);
 
         // ---------- 제목 ----------
         public void ShowTitle(bool on) => title.SetActive(on);
@@ -103,7 +119,7 @@ namespace SnowVillage
         }
         void Open(string head, string body, (string label, Action act)[] b)
         {
-            cardTitle.text = Loc.T(head); cardBody.text = Loc.T(body); primary = b[0].act; float w = b.Length == 1 ? 380 : b.Length == 2 ? 330 : 256;
+            CardSettings(false); cardTitle.text = Loc.T(head); cardBody.text = Loc.T(body); primary = b[0].act; float w = b.Length == 1 ? 380 : b.Length == 2 ? 330 : 256;
             for (int i = 0; i < cardButtons.Length; i++)
             {
                 bool on = i < b.Length; cardButtons[i].gameObject.SetActive(on); if (!on) continue;
@@ -128,6 +144,7 @@ namespace SnowVillage
         {
             var gm = Game.I; float dt = Mathf.Min(.05f, Time.unscaledDeltaTime); if (!gm || dt <= 0f) return;
             SetFade(Mathf.MoveTowards(fade.color.a, fadeTo, dt / .35f));
+            if (SettingsOpen) { settingsSpring.UpdateSpringValue(dt); settings.GetChild(1).localScale = Vector3.one * settingsSpring.CurrentValue; }
             if (CardOpen) { cardSpring.UpdateSpringValue(dt); card.localScale = perkRoot.localScale = Vector3.one * cardSpring.CurrentValue; }
             for (int i = pops.Count - 1; i >= 0; i--)
             {

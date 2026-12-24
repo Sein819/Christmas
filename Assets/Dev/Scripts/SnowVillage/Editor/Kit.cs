@@ -53,7 +53,7 @@ namespace SnowVillage.EditorTools
             var a = new Texture2D(32, 4, TextureFormat.RGBA32, false); var e = new Texture2D(32, 4, TextureFormat.RGBA32, false);
             for (int x = 0; x < 32; x++) for (int y = 0; y < 4; y++) { bool ok = x < Palette.Count; var c = ok ? Palette.Of((Sw)x) : Color.white; a.SetPixel(x, y, c); e.SetPixel(x, y, ok && Palette.Glows((Sw)x) ? c : Color.black); }
             var pt = SaveTexture(a, TexDir + "Palette.png", true); var et = SaveTexture(e, TexDir + "PaletteGlow.png", true);
-            Village = Lit("M_Village", Color.white, .22f, 0, pt, et, 1.35f); Snow = Lit("M_Snow", Palette.Snow, .3f);
+            Village = Lit("M_Village", Color.white, .22f, 0, pt, et, 2.4f); Snow = Lit("M_Snow", Palette.Snow, .3f);
             Silver = Lit("M_Silver", new Color(.86f, .89f, .94f), .86f, 1, reflect: true); Trim = Lit("M_Gold", new Color(1f, .78f, .36f), .8f, 1, reflect: true);
             Ice = Lit("M_LakeIce", new Color(.42f, .68f, .84f), .9f, .15f, reflect: true); IceCube = Lit("M_IceCube", new Color(.62f, .88f, 1f), .92f, 0, alpha: .42f, reflect: true);
             Beam = Lit("M_Beam", Palette.Gold, .1f, power: 1.9f, alpha: .34f); Shadow = Lit("M_FishShadow", new Color(.05f, .12f, .25f), .1f, alpha: .62f); Fire = Lit("M_Fire", new Color(1f, .5f, .16f), .1f, power: 2.6f);

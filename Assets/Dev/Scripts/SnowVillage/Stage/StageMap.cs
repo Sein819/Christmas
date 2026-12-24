@@ -51,6 +51,7 @@ namespace SnowVillage
         public void SetWarmth(float t)
         {
             if (houses == null) houses = GetComponentsInChildren<House>(true);
+            t = Mathf.Lerp(.32f, 1f, t);   // 잊힌 마을에도 불빛 몇 개는 남아 있다
             tree.SetLit(t);
             int on = Mathf.RoundToInt(houses.Length * Mathf.Clamp01(t));
             for (int i = 0; i < houses.Length; i++) houses[i].SetLit(i < on);

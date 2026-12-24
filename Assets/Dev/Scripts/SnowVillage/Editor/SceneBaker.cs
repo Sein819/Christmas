@@ -108,7 +108,7 @@ namespace SnowVillage.EditorTools
         static void FeelRig(Game g)
         {
             var root = Go("Juice (FEEL)"); var j = root.AddComponent<Juice>(); g.fx = j; var vo = Go("Feel Volume", root.transform); var v = vo.AddComponent<Volume>(); v.isGlobal = true; v.priority = 20; var p = Profile("Feel"); v.sharedProfile = p;
-            var b = Comp<Bloom>(p); b.intensity.Override(.7f); b.threshold.Override(.95f); b.scatter.Override(.72f); b.tint.Override(new Color(1f, .93f, .84f)); Comp<ChromaticAberration>(p).intensity.Override(0); Comp<LensDistortion>(p).intensity.Override(0); var vg = Comp<Vignette>(p); vg.intensity.Override(.27f); vg.smoothness.Override(.45f); vg.color.Override(Palette.Ink);
+            var b = Comp<Bloom>(p); b.intensity.Override(1f); b.threshold.Override(.95f); b.scatter.Override(.72f); b.tint.Override(new Color(1f, .93f, .84f)); Comp<ChromaticAberration>(p).intensity.Override(0); Comp<LensDistortion>(p).intensity.Override(0); var vg = Comp<Vignette>(p); vg.intensity.Override(.27f); vg.smoothness.Override(.45f); vg.color.Override(Palette.Ink);
             vo.AddComponent<MMBloomShaker_URP>(); vo.AddComponent<MMChromaticAberrationShaker_URP>(); vo.AddComponent<MMLensDistortionShaker_URP>(); vo.AddComponent<MMVignetteShaker_URP>();
             MMF_Player P(string n) => Go(n, root.transform).AddComponent<MMF_Player>();
             j.ShakeGlobe = P("ShakeGlobe"); Lens(j.ShakeGlobe, 1f, -.45f); Chroma(j.ShakeGlobe, .8f, .9f); Blm(j.ShakeGlobe, .8f, 1.6f); j.Tap = P("Tap"); Lens(j.Tap, .3f, -.16f); Chroma(j.Tap, .25f, .3f); j.BigGulp = P("BigGulp"); Lens(j.BigGulp, .35f, .22f); Freeze(j.BigGulp, .035f); j.Catch = P("Catch"); Blm(j.Catch, .25f, .8f); Lens(j.Catch, .2f, .07f);

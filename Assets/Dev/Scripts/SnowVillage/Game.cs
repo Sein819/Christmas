@@ -69,7 +69,7 @@ namespace SnowVillage
             pause = new InputAction("Pause", InputActionType.Button, "<Keyboard>/escape"); pause.AddBinding("<Gamepad>/start");
             shake.started += _ => PressShake(); shake.canceled += _ => ReleaseShake();
             dash.performed += _ => { if (WorldLive && !charging) ball.Dash(); };
-            pause.performed += _ => { if (Paused) SetPaused(false); else if (WorldLive) SetPaused(true); };
+            pause.performed += _ => { if (hud.SettingsOpen) hud.ShowSettings(false); else if (Phase == Phase.Title) hud.ShowSettings(true); else if (Paused) SetPaused(false); else if (WorldLive) SetPaused(true); };
         }
         void OnEnable() { move.Enable(); look.Enable(); shake.Enable(); dash.Enable(); pause.Enable(); }
         void OnDisable() { move.Disable(); look.Disable(); shake.Disable(); dash.Disable(); pause.Disable(); }
@@ -93,12 +93,12 @@ namespace SnowVillage
         }
         public void TitleMove(int d)
         {
-            int n = Mathf.Clamp(titleIndex + d, 0, stages.Length - 1); if (Phase != Phase.Title || n == titleIndex) return;
+            int n = Mathf.Clamp(titleIndex + d, 0, stages.Length - 1); if (Phase != Phase.Title || n == titleIndex || hud.SettingsOpen) return;
             titleIndex = n; Sfx.Play("tap", 1.1f); RefreshTitle();
         }
         public void TitleStart()
         {
-            if (Phase != Phase.Title) return;
+            if (Phase != Phase.Title || hud.SettingsOpen) return;
             if (titleIndex > Save.Unlocked) { Sfx.Play("bonk", 1.4f, .4f); Kick(.3f); return; }
             Sfx.Play("sting"); Go(titleIndex);
         }
@@ -183,6 +183,7 @@ namespace SnowVillage
         // ---------- 흔들기 ----------
         public void PressShake()
         {
+            if (hud.SettingsOpen) return;
             if (Phase == Phase.Title) { TitleStart(); return; }
             if (hud.CardOpen) { hud.PressPrimary(); return; }
             if (!WorldLive) return;
@@ -352,7 +353,14 @@ namespace SnowVillage
         void SetPaused(bool on)
         {
             Paused = on; time.NormalTimeScale = on ? 0 : 1; charging = false; Charge = 0; aimArrow.gameObject.SetActive(false); int k = StageIndex;
-            if (on) hud.Card("잠깐 멈춤", Map.info.rule, ("계속하기", () => SetPaused(false)), ("다시 시작", () => Go(k)), ("창가로", ToTitle)); else hud.HideCard();
+            if (on) hud.Card("잠깐 멈춤", Map.info.rule, ("계속하기", () => SetPaused(false)), ("다시 시작", () => Go(k)), ("창가로", ToTitle)); else hud.HideCard(); hud.CardSettings(on);
+        }
+        /// <summary>언어를 바꾸면 지금 떠 있는 글도 바로 바꾼다.</summary>
+        public void OnLanguage()
+        {
+            if (Phase == Phase.Title) { RefreshTitle(); return; }
+            if (Paused) SetPaused(true);
+            if (Phase == Phase.Boss) hud.SetGoal(Map.info.bossHint); else if (Phase == Phase.Collect) RefreshGoal();
         }
         void Unpause() { Paused = false; time.NormalTimeScale = 1; }
 

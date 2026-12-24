@@ -49,6 +49,18 @@ namespace SnowVillage.EditorTools
         static void Key(Transform p, float x, string key, string what, float w = 52)
         { var r = At("Key_" + key, p, v(0, 0), v(x, 0), v(w, 46)); Img(r, "keycap", Color.white, true, 1.6f); var t = Fill("Text", r); t.offsetMin = v(0, 5); Txt(t, key, 21, Brown, TextAnchor.MiddleCenter, false); var l = At("What", p, v(0, 0), v(x + w + 9, 3), v(180, 42)); Txt(l, what, 24, Palette.Cream, TextAnchor.MiddleLeft, false, true); }
 
+        static Button Pill(RectTransform r, string label)
+        { var b = Btn(r, "panel_night", label, 28, out var t); ((Image)b.targetGraphic).pixelsPerUnitMultiplier = 1.75f; t.rectTransform.offsetMin = new Vector2(12, 2); Fit(t, 18); return b; }
+        /// <summary>이름, 막대, 퍼센트가 한 줄인 소리 조절.</summary>
+        static Slider Level(Transform p, string name, float y, string label, out Text value)
+        {
+            Vector2 tl = v(0, 1), left = v(0, .5f); Fit(Txt(R(name + "Label", p, tl, tl, left, v(76, y), v(230, 60)), label, 34, Brown, TextAnchor.MiddleLeft, false), 20); value = Txt(R(name + "Value", p, tl, tl, left, v(716, y), v(110, 60)), "100%", 30, Brown, TextAnchor.MiddleRight, false);
+            var r = R(name, p, tl, tl, left, v(312, y), v(386, 56)); var s = r.gameObject.AddComponent<Slider>(); Img(R("Hit", r, Vector2.zero, Vector2.one, v(.5f, .5f), Vector2.zero, Vector2.zero), null, Color.clear, hit: true);
+            var bg = R("Back", r, v(0, .5f), v(1, .5f), v(.5f, .5f), Vector2.zero, v(0, 22)); Img(bg, "bar_frame", new Color(1, 1, 1, .45f), true, 2.8f); var area = R("Area", r, v(0, .5f), v(1, .5f), v(.5f, .5f), Vector2.zero, v(-44, 22));
+            var fill = R("Fill", area, Vector2.zero, Vector2.one, v(.5f, .5f), Vector2.zero, v(44, 0)); Img(fill, "button_red", Color.white, true, 6f); var knobs = R("Knobs", r, Vector2.zero, Vector2.one, v(.5f, .5f), Vector2.zero, v(-44, 0)); var k = R("Knob", knobs, v(1, 0), v(1, 1), v(.5f, .5f), Vector2.zero, v(52, -4));
+            s.targetGraphic = Img(k, "medal", Color.white, hit: true); s.fillRect = fill; s.handleRect = k; s.minValue = 0; s.maxValue = 1; s.value = 1; var nav = s.navigation; nav.mode = Navigation.Mode.None; s.navigation = nav; return s;
+        }
+
         public static Hud Build(Transform parent)
         {
             font = AssetDatabase.LoadAssetAtPath<Font>("Assets/Dev/Fonts/SnowballRoundKR.ttf");
@@ -85,16 +97,24 @@ namespace SnowVillage.EditorTools
             var pl = R("Plaque", ti, bc, bc, bc, v(0, 122), v(660, 176)); Img(pl, "panel_paper", Color.white, true, 1.9f); h.titleYear = Txt(R("Year", pl, tl, tr, tc, v(0, -38), v(0, 34)), "-", 25, Wine, TextAnchor.MiddleCenter, false); h.titleName = Fit(Txt(R("Name", pl, tl, tr, tc, v(0, -72), v(-70, 62)), "-", 44, Brown, TextAnchor.MiddleCenter, false), 26); h.titleStars = new Image[3]; for (int i = 0; i < 3; i++) h.titleStars[i] = Img(R("Star_" + (i + 1), pl, tc, tc, mc, v((i - 1) * 76, 0), v(i == 1 ? 78 : 66, i == 1 ? 78 : 66)), "icon_flake_off", Color.white); var lk = R("Lock", pl, tc, tc, mc, v(0, 6), v(88, 88)); Img(lk, "icon_lock", Color.white); h.titleLock = lk.gameObject;
             h.titleStart = Btn(R("Start", ti, bc, bc, bc, v(0, 24), v(380, 96)), "button_red", "흔들어 깨우기", 38, out h.titleStartText);
             foreach (int d in new[] { -1, 1 }) { var b = Btn(R(d < 0 ? "Prev" : "Next", ti, bc, bc, mc, v(d * 420, 210), v(92, 92)), "medal_off", null, 0, out _, false); var ic = R("Icon", b.transform, mc, mc, mc, v(d * 3, 2), v(52, 52)); Img(ic, "pointer", Color.white); ic.localRotation = Quaternion.Euler(0, 0, d < 0 ? 90 : -90); if (d < 0) h.titlePrev = b; else h.titleNext = b; }
-            h.langButton = Btn(At("Language", ti, tr, v(-34, -30), v(190, 66)), "panel_night", "English", 27, out h.langText); ((Image)h.langButton.targetGraphic).pixelsPerUnitMultiplier = 1.75f; h.langText.rectTransform.offsetMin = v(14, 2);
+            h.titleSettings = Pill(At("Settings", ti, tr, v(-34, -30), v(170, 66)), "설정");
 
             // ---- 카드 ----
             var cd = R("Card", T, mc, mc, mc, v(0, -10), v(960, 780)); h.card = cd; Img(cd, "panel_paper", Color.white, true, 1.25f, true); h.cardTitle = Fit(Txt(R("Title", cd, tc, tc, tc, v(0, -58), v(780, 76)), "-", 56, Wine, TextAnchor.MiddleCenter, false), 30);
             h.cardBody = Fit(Txt(R("Body", cd, v(0, 0), v(1, 1), mc, v(0, 10), v(-130, -320)), "", 35, Brown, TextAnchor.MiddleCenter, false), 20); h.cardBody.lineSpacing = 1.12f; Img(R("Divider", cd, tc, tc, tc, v(0, -132), v(480, 45)), "divider", Color.white);
             h.cardButtons = new Button[3]; h.cardLabels = new Text[3]; for (int i = 0; i < 3; i++) { h.cardButtons[i] = Btn(R("Button_" + (i + 1), cd, bc, bc, bc, v((i - 1) * 270, 56), v(256, 96)), i == 0 ? "button_red" : "button_green", "-", 34, out h.cardLabels[i]); Fit(h.cardLabels[i], 20); }
             var rs = R("Result", cd, bc, bc, bc, v(0, 186), v(800, 176)); h.resultRow = rs.gameObject; h.resultStars = new Image[3]; h.resultLabels = new Text[3]; for (int i = 0; i < 3; i++) { h.resultStars[i] = Img(R("Star_" + (i + 1), rs, tc, tc, tc, v((i - 1) * 240, 0), v(92, 92)), "icon_flake", Color.white); h.resultLabels[i] = Fit(Txt(R("Label_" + (i + 1), rs, tc, tc, tc, v((i - 1) * 240, -96), v(236, 34)), "", 24, Brown, TextAnchor.MiddleCenter, false), 15); } h.cardNote = Txt(R("Note", rs, bl, br, bc, v(0, 0), v(0, 34)), "", 25, Wine, TextAnchor.MiddleCenter, false);
+            h.cardSettings = Btn(At("Settings", cd, tr, v(-36, -34), v(140, 60)), "button_green", "설정", 26, out var cst); Fit(cst, 16); cst.rectTransform.offsetMin = v(12, 6); cst.rectTransform.offsetMax = v(-12, 0);
             // ---- 선물 고르기 ----
             var pr = R("Perks", T, mc, mc, mc, Vector2.zero, v(1240, 700)); h.perkRoot = pr; Txt(R("Title", pr, tc, tc, tc, v(0, -40), v(1200, 90)), "할머니의 선물을 골라요", 64, Palette.Cream, TextAnchor.MiddleCenter, true, true); h.perkButtons = new Button[3]; h.perkIcons = new Image[3]; h.perkNames = new Text[3]; h.perkTexts = new Text[3]; h.perkSprites = new[] { S("icon_perk_magnet"), S("icon_perk_thick"), S("icon_perk_glitter"), S("icon_perk_carrot"), S("icon_perk_spring") };
             for (int i = 0; i < 3; i++) { var c = R("Gift_" + (i + 1), pr, bc, bc, bc, v((i - 1) * 390, 40), v(360, 470)); h.perkButtons[i] = Btn(c, "panel_paper", null, 0, out _); ((Image)h.perkButtons[i].targetGraphic).pixelsPerUnitMultiplier = 1.5f; h.perkIcons[i] = Img(R("Icon", c, tc, tc, tc, v(0, -58), v(158, 158)), "icon_perk_magnet", Color.white); h.perkNames[i] = Fit(Txt(R("Name", c, tl, tr, tc, v(0, -238), v(-50, 52)), "-", 38, Wine, TextAnchor.MiddleCenter, false), 24); h.perkTexts[i] = Txt(R("Text", c, tl, tr, tc, v(0, -304), v(-50, 120)), "-", 29, Brown, TextAnchor.UpperCenter, false); }
+            // ---- 설정 ----
+            var st = Fill("Settings", T); h.settings = st; Img(Fill("Dim", st), null, new Color(.06f, .08f, .18f, .55f), hit: true); var sb = R("Panel", st, mc, mc, mc, Vector2.zero, v(880, 640)); Img(sb, "panel_paper", Color.white, true, 1.25f, true);
+            Txt(R("Title", sb, tc, tc, tc, v(0, -54), v(700, 76)), "설정", 56, Wine, TextAnchor.MiddleCenter, false); Img(R("Divider", sb, tc, tc, tc, v(0, -126), v(480, 45)), "divider", Color.white);
+            h.musicSlider = Level(sb, "Music", -216, "배경음악", out h.musicValue); h.sfxSlider = Level(sb, "Sfx", -306, "효과음", out h.sfxValue);
+            Txt(R("LanguageLabel", sb, tl, tl, v(0, .5f), v(76, -400), v(230, 60)), "언어", 34, Brown, TextAnchor.MiddleLeft, false);
+            h.langKo = Btn(R("Korean", sb, tl, tl, v(0, .5f), v(312, -400), v(230, 84)), "button_green", "한국어", 32, out _); h.langEn = Btn(R("English", sb, tl, tl, v(0, .5f), v(560, -400), v(230, 84)), "button_green", "English", 32, out _);
+            h.settingsClose = Btn(R("Close", sb, bc, bc, bc, v(0, 48), v(300, 96)), "button_red", "닫기", 36, out _); st.gameObject.SetActive(false);
             var fd = Fill("Fade", T); h.fade = Img(fd, null, Palette.Ink); fd.gameObject.SetActive(false);
             play.gameObject.SetActive(false); cd.gameObject.SetActive(false); pr.gameObject.SetActive(false); bn.gameObject.SetActive(false); h.floatTemplate.gameObject.SetActive(false); return h;
         }

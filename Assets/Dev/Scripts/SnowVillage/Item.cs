@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 namespace SnowVillage
@@ -6,116 +5,94 @@ namespace SnowVillage
     /// <summary>눈덩이가 품을 수 있는 모든 물건. need = 품는 데 필요한 눈덩이 반지름(m).</summary>
     public class Item : MonoBehaviour
     {
-        public static readonly List<Item> All = new List<Item>();
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => All.Clear();
+        /// <summary>공중에 떠 있을 때는 이 비율만큼 작아도 낚아챌 수 있다.</summary>
+        public const float CatchBonus = .55f;
 
         public float need = .3f;
-        public string cry = "";
-        public bool walker;
-        public float walkSpeed = 1.6f, fleeSpeed = 3.5f;
-        public int fragment = -1;
-        public bool canToss = true;
+        [Tooltip("소원에서 찾는 종류: 장식, 선물, 아이, 난로 …")] public string kind = "";
+        [Tooltip("삼킬 때 외치는 말")] public string cry = "";
+        [Tooltip("크게 흔들면 날아오르는가")] public bool canToss = true;
+        [Tooltip("집, 나무처럼 땅에 박혀 있어 크게 흔들 때만 뽑힌다")] public bool rooted;
+        [Tooltip("삼키면 붙지 않고 사라진다")] public bool consumed;
         public Collider col;
-        public GameObject casing;       // 품는 순간 깨지는 얼음
-        public Item support;            // 이 물건이 올라가 있는 건물
-        [HideInInspector] public bool absorbed;
+        [Tooltip("이 물건이 올라가 있는 건물")] public Item support;
+        [Tooltip("품는 순간 깨지는 껍데기")] public GameObject casing;
+        [Tooltip("기억 조각 번호. 아니면 -1")] public int fragment = -1;
 
+        public bool Absorbed { get; private set; }
+        public bool Flying => body != null;
+        public bool Airborne => body != null && (flyTime < .5f || transform.position.y > landY + .45f);
+        public bool CanGrab => !Absorbed && noGrab <= 0f && col && col.enabled;
+        public float NeedNow => Airborne && fragment < 0 ? need * CatchBonus : need;
         public Vector3 HomePos { get; private set; }
         public Quaternion HomeRot { get; private set; }
         public Vector3 HomeScale { get; private set; }
-        public bool Flying => body != null;
 
-        Rigidbody body;
-        float flyTime, turn, stun, phase;
+        Rigidbody body; StageMap map; Walker walker;
+        float flyTime, noGrab, landY, maxFly;
 
-        void Awake() { All.Add(this); phase = Random.value * 6f; }
-        void OnDestroy() => All.Remove(this);
-
-        public void SetHome()
+        public void Init(StageMap m)
         {
+            map = m; walker = GetComponent<Walker>(); enabled = false;
             HomePos = transform.position; HomeRot = transform.rotation; HomeScale = transform.localScale;
         }
 
-        public void Toss(Vector3 velocity)
+        public void Toss(Vector3 velocity, float ground = 0f)
         {
-            if (absorbed) return;
+            if (Absorbed) return;
             if (!body)
             {
                 body = gameObject.AddComponent<Rigidbody>();
                 body.mass = Mathf.Max(.05f, need * need);
                 body.interpolation = RigidbodyInterpolation.Interpolate;
+                body.linearDamping = .25f;
             }
-            flyTime = 0f;
+            if (support || transform.parent != map.contents) transform.SetParent(map.contents, true);
+            support = null; landY = ground; flyTime = 0f; maxFly = 7f; enabled = true;
             body.linearVelocity = velocity;
-            body.angularVelocity = Random.insideUnitSphere * 5f;
+            body.angularVelocity = Random.insideUnitSphere * Mathf.Min(5f, 3f / Mathf.Max(.4f, need));
         }
 
-        public void OnAbsorbed()
+        public void Absorb()
         {
-            absorbed = true;
-            col.enabled = false;
-            if (casing) { casing.SetActive(false); Sfx.Play("crack", 1.3f); }
+            Absorbed = true; support = null; enabled = false;
+            if (col) col.enabled = false;
+            if (casing) { casing.SetActive(false); Sfx.Play("shatter"); }
             if (body) { Destroy(body); body = null; }
+        }
+
+        /// <summary>눈덩이에서 떨어져 나온다. 다시 주울 수 있다.</summary>
+        public void Drop(Vector3 velocity)
+        {
+            Absorbed = false; gameObject.SetActive(true);
+            transform.SetParent(map.contents, true); transform.localScale = HomeScale;
+            col.enabled = true; noGrab = .9f;
+            Toss(velocity);
         }
 
         void FixedUpdate()
         {
-            var gm = Game.I;
-            if (absorbed || gm == null) return;
-            if (body)
+            float dt = Time.fixedDeltaTime;
+            noGrab -= dt;
+            if (!body) { if (noGrab <= 0f) enabled = false; return; }
+            flyTime += dt;
+            body.AddForce(Vector3.up * 3.6f, ForceMode.Acceleration);   // 물속처럼 천천히 떨어진다
+            var p = body.position; float y = p.y; p.y = 0; float max = map.radius - 2f;
+            if (p.magnitude > max)
             {
-                flyTime += Time.fixedDeltaTime;
-                KeepInside();
-                if ((flyTime > .8f && body.linearVelocity.sqrMagnitude < .1f) || flyTime > 7f || transform.position.y < -2f)
-                {
-                    Destroy(body); body = null;
-                    if (transform.position.y < 0f) transform.position = new Vector3(transform.position.x, 0f, transform.position.z);
-                    if (walker) { Upright(); stun = 1.5f; }
-                }
-                return;
+                var n = p.normalized; body.position = n * max + Vector3.up * y;
+                var v = body.linearVelocity; float o = Vector3.Dot(v, n); if (o > 0) body.linearVelocity = v - n * (o * 1.5f);
             }
-            if (!walker || !gm.WorldLive) return;
-            if (stun > 0f) { stun -= Time.fixedDeltaTime; return; }
+            if ((flyTime > .9f && body.linearVelocity.sqrMagnitude < .12f) || flyTime > maxFly || y < -2f) Land();
+        }
 
-            var ball = gm.Ball;
-            Vector3 away = transform.position - ball.transform.position; away.y = 0;
-            bool flee = away.magnitude < 6f + ball.Radius * 2f && ball.Radius >= need * .8f;
-            Vector3 fwd = transform.forward;
-            if (flee) fwd = away.normalized;
-            else if ((turn -= Time.fixedDeltaTime) < 0f)
-            {
-                turn = Random.Range(1.5f, 4f);
-                fwd = Quaternion.Euler(0, Random.Range(-120f, 120f), 0) * fwd;
-            }
-            if (Physics.Raycast(transform.position + Vector3.up * .5f, fwd, 1.6f)) fwd = Quaternion.Euler(0, 75f, 0) * fwd;
-            var flat = new Vector3(transform.position.x, 0, transform.position.z);
-            if (flat.magnitude > gm.World.Radius - 4f) fwd = Vector3.Slerp(fwd, Vector3.Cross(Vector3.up, flat.normalized) - flat.normalized * .6f, .6f);
-            fwd.y = 0;
-            if (fwd.sqrMagnitude < .01f) fwd = Vector3.forward;
-            transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(fwd), 360f * Time.fixedDeltaTime);
-            float s = flee ? fleeSpeed : walkSpeed;
-            var p = transform.position + transform.forward * (s * Time.fixedDeltaTime);
-            p.y = Mathf.Abs(Mathf.Sin(Time.time * s * 3f + phase)) * .12f;
+        void Land()
+        {
+            Destroy(body); body = null;
+            var p = transform.position; if (p.y < 0f) p.y = 0f;
+            if (walker || rooted) { transform.rotation = Quaternion.Euler(0, transform.eulerAngles.y, 0); p.y = 0; if (walker) walker.Stun(1.6f); }
             transform.position = p;
-        }
-
-        void Upright()
-        {
-            var e = transform.eulerAngles;
-            transform.rotation = Quaternion.Euler(0, e.y, 0);
-            transform.position = new Vector3(transform.position.x, 0, transform.position.z);
-        }
-
-        void KeepInside()
-        {
-            var p = body.position; float y = p.y; p.y = 0;
-            float max = Game.I.World.Radius - 2f;
-            if (p.magnitude <= max) return;
-            var n = p.normalized;
-            body.position = n * max + Vector3.up * y;
-            var v = body.linearVelocity; float o = Vector3.Dot(v, n);
-            if (o > 0) body.linearVelocity = v - n * (o * 1.5f);
+            if (map.tracks && p.y < .2f) map.tracks.Press(p, Mathf.Clamp(need * .5f, .12f, 1.1f), .55f);
         }
     }
 }

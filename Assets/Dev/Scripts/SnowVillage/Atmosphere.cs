@@ -10,86 +10,60 @@ namespace SnowVillage
     /// </summary>
     public class Atmosphere : MonoBehaviour
     {
-        /// <summary>0 = 잊힌 겨울, 1 = 되찾은 크리스마스.</summary>
-        public float Warmth;
-        /// <summary>보스전의 불길함.</summary>
-        public float Dread;
-        public bool Miniature;
+        [Range(0, 1), Tooltip("0 = 잊힌 겨울, 1 = 되찾은 크리스마스")] public float Warmth;
+        [Range(0, 1), Tooltip("보스전의 불길함")] public float Dread;
+        public Volume volume; public Light sun; public Camera cam; public Material skyMaterial;
+        public ParticleSystem snowfall, glitter, swirl;
 
-        float warm, dread, flash;
+        float warm, dread, flash, storm, cold; bool title = true;
         ColorAdjustments color; WhiteBalance white; SplitToning split; DepthOfField dof; FilmGrain grain;
-        Light sun; Camera cam; Material sky; StageInfo stage;
-        ParticleSystem snowfall, glitter; Transform player;
+        Material sky; StageInfo stage; Transform player;
 
-        public void Build(Camera camera, Light moon)
+        public void Begin()
         {
-            cam = camera; sun = moon;
-            var v = gameObject.AddComponent<Volume>(); v.isGlobal = true; v.priority = 10;
-            var p = ScriptableObject.CreateInstance<VolumeProfile>(); v.profile = p;
-            p.Add<Tonemapping>().mode.Override(TonemappingMode.ACES);
-            color = p.Add<ColorAdjustments>(); white = p.Add<WhiteBalance>();
-            split = p.Add<SplitToning>(); split.shadows.Override(new Color(.36f, .44f, .7f)); split.balance.Override(-15);
-            dof = p.Add<DepthOfField>(); dof.mode.Override(DepthOfFieldMode.Gaussian); dof.gaussianMaxRadius.Override(1.1f); dof.highQualitySampling.Override(true);
-            grain = p.Add<FilmGrain>(); grain.type.Override(FilmGrainLookup.Thin1);
-
-            sky = new Material(Resources.Load<Material>("SV_Sky"));
-            RenderSettings.skybox = sky;
-            cam.clearFlags = CameraClearFlags.Skybox;
-
-            snowfall = Kit.Particles(transform, "Snowfall", Kit.Mat(Palette.Snow), .15f, 9f, 3.2f, 0f);
-            snowfall.transform.SetPositionAndRotation(Vector3.up * 28, Quaternion.Euler(90, 0, 0));
-            var sh = snowfall.shape; sh.shapeType = ParticleSystemShapeType.Box; sh.scale = new Vector3(100, 100, 1);
-            var em = snowfall.emission; em.rateOverTime = 170;
-            var noise = snowfall.noise; noise.enabled = true; noise.strength = .7f; noise.frequency = .15f;
-            snowfall.Play();
-
-            // 눈밭에서 반짝이는 결정
-            glitter = Kit.Particles(transform, "Glitter", Kit.Glow(Palette.Cream, 3f), .07f, 1.4f, .05f, 0f);
-            var gs = glitter.shape; gs.shapeType = ParticleSystemShapeType.Box; gs.scale = new Vector3(46, .1f, 46);
-            var ge = glitter.emission; ge.rateOverTime = 130;
-            var size = glitter.sizeOverLifetime; size.enabled = true;
-            size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0, 0), new Keyframe(.5f, 1), new Keyframe(1, 0)));
-            glitter.Play();
+            var p = volume.profile;
+            p.TryGet(out color); p.TryGet(out white); p.TryGet(out split); p.TryGet(out dof); p.TryGet(out grain);
+            sky = new Material(skyMaterial); RenderSettings.skybox = sky;
         }
-
-        public void SetStage(StageInfo s, Transform ball)
+        public void SetStage(StageInfo s, Transform ball, bool isTitle)
         {
-            stage = s; player = ball; sun.color = s.sun;
-            RenderSettings.ambientMode = AmbientMode.Trilight; RenderSettings.fogMode = FogMode.Linear;
-            sky.SetColor("_Top", s.sky * .45f); sky.SetColor("_AuroraA", s.aurora); sky.SetColor("_AuroraB", s.ambient);
-            sky.SetColor("_Glow", Palette.Orange);
-            warm = Warmth; dread = 0;
+            stage = s; player = ball; title = isTitle; sun.color = s.sun;
+            sky.SetColor("_Top", s.sky * .45f); sky.SetColor("_AuroraA", s.aurora); sky.SetColor("_AuroraB", s.ambient); sky.SetColor("_Glow", Palette.Orange);
+            RenderSettings.fog = !isTitle; storm = 0; cold = 0; if (!isTitle) { warm = Warmth; dread = 0; }
+            var em = glitter.emission; em.enabled = !isTitle;
         }
-
         /// <summary>기억을 찾은 순간의 번쩍임.</summary>
         public void Flash(float amount) => flash = Mathf.Max(flash, amount);
+        /// <summary>크게 흔든 뒤 유리 속 물이 소용돌이친다.</summary>
+        public void Storm() { storm = 1f; swirl.transform.position = Vector3.up * .5f; swirl.Emit(900); }
+        public void Cold(bool on) => cold = Mathf.MoveTowards(cold, on ? 1f : 0f, Time.deltaTime * 2.5f);
 
         void LateUpdate()
         {
-            if (stage == null) return;
+            if (stage == null || sky == null) return;
             float dt = Time.unscaledDeltaTime;
-            warm = Mathf.MoveTowards(warm, Warmth, dt * .35f); dread = Mathf.MoveTowards(dread, Dread, dt * .8f); flash = Mathf.MoveTowards(flash, 0, dt * 2.2f);
+            warm = Mathf.MoveTowards(warm, Warmth, dt * .35f); dread = Mathf.MoveTowards(dread, Dread, dt * .8f); flash = Mathf.MoveTowards(flash, 0, dt * 2.2f); storm = Mathf.MoveTowards(storm, 0, dt * .16f);
 
-            color.saturation.Override(Mathf.Lerp(-48, 16, warm) - dread * 12); color.contrast.Override(Mathf.Lerp(4, 12, warm) + dread * 10);
-            color.postExposure.Override(Mathf.Lerp(.1f, .35f, warm) + flash * 1.1f - dread * .12f);
-            color.colorFilter.Override(Color.Lerp(Color.white, new Color(1f, .8f, .78f), dread * .6f));
-            white.temperature.Override(Mathf.Lerp(-26, 14, warm) + dread * 10); white.tint.Override(dread * 14);
+            color.saturation.Override(Mathf.Lerp(-44, 16, warm) - dread * 10 - cold * 30); color.contrast.Override(Mathf.Lerp(4, 12, warm) + dread * 10);
+            color.postExposure.Override(Mathf.Lerp(.12f, .32f, warm) + flash * 1.1f + storm * .12f - dread * .1f);
+            color.colorFilter.Override(Color.Lerp(Color.Lerp(Color.white, new Color(1f, .8f, .78f), dread * .6f), new Color(.72f, .88f, 1f), cold * .7f));
+            white.temperature.Override(Mathf.Lerp(-26, 14, warm) + dread * 10 - cold * 25); white.tint.Override(dread * 14);
             split.highlights.Override(Color.Lerp(new Color(.45f, .52f, .62f), new Color(.68f, .54f, .36f), warm));
-            grain.intensity.Override(Mathf.Lerp(.32f, .1f, warm));
+            grain.intensity.Override(Mathf.Lerp(.3f, .1f, warm));
 
             float dist = player ? Vector3.Distance(cam.transform.position, player.position) : 20f;
-            dof.active = !Miniature;
-            dof.gaussianStart.Override(dist + 16f); dof.gaussianEnd.Override(dist + 75f);
+            dof.active = !title; dof.gaussianStart.Override(dist + 18f); dof.gaussianEnd.Override(dist + 110f);
 
             var horizon = Color.Lerp(stage.sky * 1.15f, Color.Lerp(stage.sky, Palette.Orange, .22f) * 1.35f, warm);
             horizon = Color.Lerp(horizon, new Color(.32f, .1f, .14f), dread * .7f);
-            sky.SetColor("_Horizon", horizon); sky.SetFloat("_Warm", warm * (1 - dread * .8f));
-            RenderSettings.fogColor = horizon; RenderSettings.fogStartDistance = Mathf.Lerp(18, 42, warm); RenderSettings.fogEndDistance = Mathf.Lerp(150, 260, warm);
+            sky.SetColor("_Horizon", horizon); sky.SetFloat("_Warm", Mathf.Clamp01(warm * (1 - dread * .8f) + storm * .5f));
+            float thick = storm * .5f;
+            RenderSettings.fogColor = Color.Lerp(horizon, stage.ambient, thick * .4f); RenderSettings.fogStartDistance = Mathf.Lerp(24, 46, warm) * (1 - thick * .7f); RenderSettings.fogEndDistance = Mathf.Lerp(190, 320, warm) * (1 - thick * .5f);
             var amb = Color.Lerp(stage.ambient, stage.ambient + new Color(.1f, .05f, 0), warm);
-            RenderSettings.ambientSkyColor = amb; RenderSettings.ambientEquatorColor = amb * .72f;
-            RenderSettings.ambientGroundColor = Color.Lerp(amb, Palette.Wood, .5f) * .55f;
+            RenderSettings.ambientSkyColor = amb; RenderSettings.ambientEquatorColor = amb * .72f; RenderSettings.ambientGroundColor = Color.Lerp(amb, Palette.Wood, .5f) * .55f;
             sun.intensity = Mathf.Lerp(.8f, 1.15f, warm);
-            if (player) glitter.transform.position = new Vector3(player.position.x, .06f, player.position.z);
+            var em = snowfall.emission; em.rateOverTime = title ? 60f : 150f + storm * 500f;
+            if (player && !title) glitter.transform.position = new Vector3(player.position.x, .06f, player.position.z);
         }
     }
 }

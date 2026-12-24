@@ -43,7 +43,7 @@ Shader "SnowVillage/Sky"
                 float a = atan2(d.x, d.z);
                 for (int k = 0; k < 3; k++)
                 {
-                    float band = .3 + k * .13 + .09 * sin(a * (2 + k) + _Time.y * .11 + k * 2) + .035 * sin(a * 7 - _Time.y * .23);
+                    float band = .15 + k * .1 + .06 * sin(a * (2 + k) + _Time.y * .11 + k * 2) + .035 * sin(a * 7 - _Time.y * .23);
                     float up = d.y - band;
                     float curtain = exp(-max(up, 0) * 7) * smoothstep(-.025, .02, up);
                     float rays = .45 + .55 * noise1(a * 26 + k * 11 + _Time.y * .5) * noise1(a * 9 - _Time.y * .3);

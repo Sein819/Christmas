@@ -48,6 +48,8 @@ namespace SnowVillage
         public static Material Glow(Color c, float power = 2f) => Make("SV_Glow", c, power);
         public static Material Glass(Color c, float alpha) { c.a = alpha; return Make("SV_Glass", c, 0f); }
 
+        public static Material Beam(Color c, float alpha, float power) { var e = c; c.a = alpha; var m = Make("SV_Beam", c, 0f); m.SetColor("_EmissionColor", e * power); return m; }
+
         static Mesh Prim(PrimitiveType t)
         {
             if (prims.TryGetValue(t, out var m) && m) return m;

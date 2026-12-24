@@ -110,7 +110,7 @@ namespace SnowVillage
             {
                 hitDone = true;
                 gm.Kick(1.2f); gm.Fx.Hurt.PlayFeedbacks(); Sfx.Play("bonk", .6f);
-                gm.Hud.Float("으악, 눈이 깎였다!", ball.transform.position + Vector3.up * ball.Radius, Palette.Red, 40);
+                gm.Hud.Float("으악, 눈이 깎였다!", ball.transform.position + Vector3.up * ball.Radius, Palette.Gold, 44);
                 if (!ball.Damage(.84f, (transform.forward + push) * 9f + Vector3.up * 7f)) gm.BallShattered();
             }
             else if (State == Mode.Chase) ball.Launch(push * 7f + Vector3.up * 2f);

@@ -47,7 +47,7 @@ namespace SnowVillage
             trailLine = trail.gameObject.AddComponent<TrailRenderer>();
             trailLine.alignment = LineAlignment.TransformZ;
             trailLine.time = 6f; trailLine.minVertexDistance = .3f;
-            trailLine.sharedMaterial = Kit.Mat(Palette.SnowShade);
+            trailLine.sharedMaterial = Kit.Mat(Palette.SnowShade); trailLine.generateLightingData = true; trailLine.numCornerVertices = 3;
             trailLine.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
             powder = Kit.Particles(transform.parent, "Powder", Kit.Mat(Palette.Snow), .22f, .7f, 3.5f, 1f);

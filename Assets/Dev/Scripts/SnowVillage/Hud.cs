@@ -96,8 +96,15 @@ namespace SnowVillage
             for (int i = 0; i < 3; i++)
             {
                 bool got = w.Fragments[i].absorbed;
-                slot[i].text = (got ? "● " : "○ ") + names[i]; slot[i].color = got ? Palette.Gold : Palette.SnowShade;
+                slot[i].gameObject.SetActive(true); slot[i].text = (got ? "● " : "○ ") + names[i]; slot[i].color = got ? Palette.Gold : Palette.SnowShade;
             }
+        }
+        public void HideSlots() { foreach (var s in slot) s.gameObject.SetActive(false); }
+        /// <summary>제목 화면에서는 스노우볼이 보이도록 카드를 옆으로 비킨다.</summary>
+        public void CardSide(bool side)
+        {
+            card.anchoredPosition = new Vector2(side ? -430f : 0f, 0f);
+            var im = card.GetComponent<Image>(); var c = im.color; c.a = side ? 0f : .86f; im.color = c;
         }
         public void Warn(string s) { warn.text = s; warnTime = .25f; }
         public void PopSize() => sizeSpring.Bump(2.5f);
@@ -164,6 +171,7 @@ namespace SnowVillage
             if (!has) return;
             var to = target - gm.Ball.transform.position; to.y = 0;
             float a = Vector3.SignedAngle(gm.CameraForward, to, Vector3.up) * Mathf.Deg2Rad;
+            if (to.magnitude < 5f) { arrow.gameObject.SetActive(false); arrowDist.gameObject.SetActive(false); return; }
             var dir = new Vector2(Mathf.Sin(a) * 520f, Mathf.Cos(a) * 330f);
             arrow.anchoredPosition = dir; arrow.localRotation = Quaternion.Euler(0, 0, -a * Mathf.Rad2Deg);
             arrowDist.rectTransform.anchoredPosition = dir * .86f; arrowDist.text = Mathf.RoundToInt(to.magnitude) + "m";

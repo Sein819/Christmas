@@ -41,7 +41,7 @@ namespace SnowVillage
         Light sun;
         ParticleSystem burst, confetti;
         Boss boss;
-        float yaw, pitch = 32f, shakeWait, bossRadius;
+        float yaw, pitch = 22f, shakeWait, bossRadius;
 
         void Awake()
         {
@@ -137,11 +137,11 @@ namespace SnowVillage
         {
             Phase = Phase.Title; UnpauseTime();
             Ball.Freeze(true); Hud.ShowPlay(false); Hud.Fade(0); World.LightTree(1); Air.Warmth = 1; Air.SetStage(World.Info, Ball.transform); Air.Miniature = true;
-            Follow(titleTarget); RenderSettings.fog = false; Sfx.MusicMood(1f, .4f);
+            Follow(titleTarget); RenderSettings.fog = false; Hud.CardSide(true); aim.Composition.ScreenPosition = new Vector2(.21f, .02f); Sfx.MusicMood(1f, .4f);
             int open = Mathf.Min(PlayerPrefs.GetInt(SaveKey, 0), Stages.All.Length - 1);
             var b = new System.Collections.Generic.List<(string, System.Action)>();
             for (int i = open; i >= 0; i--) { int k = i; b.Add(((i + 1) + "번 스노우볼", () => Go(k))); }
-            Hud.Card("흔들흔들 눈마을", "할머니의 잊힌 크리스마스를 되찾는 작은 눈덩이 이야기\n\nWASD 구르기  ·  마우스 둘러보기\nSpace 스노우볼 흔들기  ·  Shift 돌진", b.ToArray());
+            Hud.Card("흔들흔들 눈마을", "할머니의 잊힌 크리스마스를 되찾는\n작은 눈덩이 이야기\n\nWASD 구르기  ·  마우스 둘러보기\nSpace 스노우볼 흔들기  ·  Shift 돌진", b.ToArray());
         }
 
         void Go(int stage) => StartCoroutine(Transition(() => { LoadWorld(stage); ShowIntro(); }));
@@ -157,7 +157,7 @@ namespace SnowVillage
         {
             var s = Stages.All[StageIndex];
             Phase = Phase.Intro; UnpauseTime(); Ball.Freeze(true);
-            RenderSettings.fog = true; Air.Miniature = false; yaw = 0; pitch = 32; Follow(Ball.transform); Hud.Fade(0); Hud.ShowPlay(false);
+            RenderSettings.fog = true; Air.Miniature = false; yaw = 0; pitch = 22; orbit.Radius = 9f; aim.Composition.ScreenPosition = Vector2.zero; Hud.CardSide(false); Follow(Ball.transform); Hud.Fade(0); Hud.ShowPlay(false);
             Hud.Card(s.title, s.intro, ("다음", () => Hud.Card("이렇게 해요", s.rule, ("굴러가기!", Begin))));
         }
 
@@ -186,7 +186,7 @@ namespace SnowVillage
             boss = new GameObject("Boss").AddComponent<Boss>();
             boss.transform.SetPositionAndRotation(dir * 15f, Quaternion.LookRotation(-dir));
             boss.Build(Ball.Radius, World.Info.bossHp);
-            Hud.SetGoal("망각의 제설차가 나타났다!\n눈이 빨개지면 Space로 뒤집고 들이받으세요");
+            Hud.HideSlots(); Hud.SetGoal("망각의 제설차가 나타났다!\n눈이 빨개지면 Space로 뒤집고,\n뒤집힌 틈에 들이받으세요");
             Hud.Float("부아아앙!!", boss.transform.position + Vector3.up * 5, Palette.Orange, 60);
             Air.Dread = 1; Sfx.Play("horn", .8f); Sfx.MusicMood(1.35f, .34f); Kick(1f);
         }

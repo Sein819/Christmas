@@ -17,6 +17,7 @@ namespace SnowVillage
         public int fragment = -1;
         public bool canToss = true;
         public Collider col;
+        public GameObject casing;       // 품는 순간 깨지는 얼음
         public Item support;            // 이 물건이 올라가 있는 건물
         [HideInInspector] public bool absorbed;
 
@@ -54,6 +55,7 @@ namespace SnowVillage
         {
             absorbed = true;
             col.enabled = false;
+            if (casing) { casing.SetActive(false); Sfx.Play("crack", 1.3f); }
             if (body) { Destroy(body); body = null; }
         }
 

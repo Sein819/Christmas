@@ -50,6 +50,14 @@ namespace SnowVillage
             for (int i = 0; i < 34; i++) if (Spot(.6f, 6f, Radius - 3f, false, out var p)) Gift(p);
             for (int i = 0; i < 60; i++) if (Spot(.35f, 5f, Radius - 3f, false, out var p)) Candy(p);
 
+            // 첫 10초: 출발하자마자 품을 것들이 길처럼 이어진다.
+            for (int i = 0; i < 18; i++)
+            {
+                float a = (200f + i * 10f) * Mathf.Deg2Rad, d = 11.5f + Mathf.Sin(i * .9f) * 1.6f;
+                Candy(new Vector3(Mathf.Cos(a) * d, 0, Mathf.Sin(a) * d));
+            }
+            for (int i = 0; i < 5; i++) if (Spot(.6f, 11f, 22f, true, out var p)) Gift(p);
+
             MakeFragments(houses);
             foreach (var it in Item.All) it.SetHome();
         }
@@ -137,8 +145,8 @@ namespace SnowVillage
             Color[] cs = { Palette.Red, Palette.Gold, Palette.Blue, Palette.Cream };
             int n = Mathf.RoundToInt(treeLights.Count * Mathf.Clamp01(t));
             for (int i = 0; i < treeLights.Count; i++)
-                treeLights[i].sharedMaterial = i < n ? Kit.Glow(i >= treeLights.Count - 2 ? Palette.Gold : cs[i % 4], 2.2f) : Kit.Mat(Palette.Steel);
-            treeLight.intensity = t * 90f;
+                treeLights[i].sharedMaterial = i < n ? Kit.Glow(i >= treeLights.Count - 2 ? Palette.Gold : cs[i % 4], 1.1f) : Kit.Mat(Palette.Steel);
+            treeLight.intensity = t * 42f;
             // 집들도 하나씩 불이 켜지고 굴뚝에 연기가 오른다.
             int on = Mathf.RoundToInt(homes.Count * Mathf.Clamp01(t * 1.3f));
             for (int i = 0; i < homes.Count; i++)
@@ -146,8 +154,8 @@ namespace SnowVillage
                 var h = homes[i]; bool lit = i < on;
                 if (h.lit == lit) continue;
                 h.lit = lit; h.light.enabled = lit;
-                foreach (var g in h.glass) g.sharedMaterial = lit ? Kit.Glow(Palette.Gold, 1.6f) : Kit.Mat(Palette.Steel);
-                for (int k = 0; k < h.bulbs.Count; k++) h.bulbs[k].sharedMaterial = lit ? Kit.Glow(k % 2 == 0 ? Palette.Red : Palette.Gold, 2.4f) : Kit.Mat(Palette.Steel);
+                foreach (var g in h.glass) g.sharedMaterial = lit ? Kit.Glow(Palette.Gold, 1f) : Kit.Mat(Palette.Steel);
+                for (int k = 0; k < h.bulbs.Count; k++) h.bulbs[k].sharedMaterial = lit ? Kit.Glow(k % 2 == 0 ? Palette.Red : Palette.Gold, 1.2f) : Kit.Mat(Palette.Steel);
                 if (lit) h.smoke.Play(); else h.smoke.Stop();
             }
         }
@@ -214,7 +222,7 @@ namespace SnowVillage
             it.canToss = false; var t = it.transform;
             Kit.Part(t, Kit.Cyl, Kit.Mat(Palette.Ink), Vector3.up * .7f, new Vector3(1f, .7f, 1f));
             Kit.Part(t, Kit.Ball, Kit.Glow(Palette.Orange, 3f), Vector3.up * 1.45f, new Vector3(.8f, .7f, .8f), default, false);
-            var disc = Kit.Part(Root, Kit.Cyl, Kit.Glass(Palette.Orange, .33f), p + Vector3.up * .05f, new Vector3(10f, .02f, 10f), default, false);
+            var disc = Kit.Part(Root, Kit.Cyl, Kit.Beam(Palette.Orange, .4f, .5f), p + Vector3.up * .05f, new Vector3(10f, .02f, 10f), default, false);
             Heaters.Add(new Heater { pos = p, r = 5f, glow = disc, post = it });
         }
 
@@ -308,7 +316,7 @@ namespace SnowVillage
             if (LakeRadius > 0) pos = LakeCenter; else if (!Spot(2f, 20f, Radius - 9f, true, out pos)) pos = new Vector3(0, 0, 20);
             Fragments[1] = Fragment(1, pos, 1.5f, null);
             Fragments[1].canToss = false;
-            Kit.Part(Fragments[1].transform, Kit.Cube, Kit.Glass(Palette.Ice, .45f), Vector3.up * 1f, new Vector3(2.1f, 2.1f, 2.1f));
+            Fragments[1].casing = Kit.Part(Fragments[1].transform, Kit.Cube, Kit.Glass(Palette.Ice, .45f), Vector3.up * 1f, new Vector3(2.1f, 2.1f, 2.1f));
             var box = (BoxCollider)Fragments[1].col; box.size = Vector3.one * 2.1f; box.center = Vector3.up;
             // 2: 도망치는 순록이 갖고 있다.
             if (!Spot(1.5f, 18f, Radius - 9f, true, out pos)) pos = new Vector3(16, 0, 0);
@@ -322,10 +330,10 @@ namespace SnowVillage
             it.fragment = i; it.support = support;
             if (i != 2)
             {
-                Kit.Part(it.transform, Kit.Ball, Kit.Glow(Palette.Gold, 3f), Vector3.up * .5f, Vector3.one * .75f, default, false);
-                Kit.Part(it.transform, Kit.Cube, Kit.Glow(Palette.Cream, 2f), Vector3.up * .5f, Vector3.one * .62f, new Vector3(45, 0, 35), false);
+                Kit.Part(it.transform, Kit.Ball, Kit.Glow(Palette.Gold, 1.7f), Vector3.up * .5f, Vector3.one * .75f, default, false);
+                Kit.Part(it.transform, Kit.Cube, Kit.Glow(Palette.Orange, 1.5f), Vector3.up * .5f, Vector3.one * .62f, new Vector3(45, 0, 35), false);
             }
-            var pillar = Kit.Part(Root, Kit.Cyl, Kit.Glass(Palette.Gold, .22f), p, new Vector3(.9f, 30f, .9f), default, false);
+            var pillar = Kit.Part(Root, Kit.Cyl, Kit.Beam(Palette.Gold, .3f, .9f), p, new Vector3(.9f, 30f, .9f), default, false);
             pillars.Add(pillar);
             return it;
         }

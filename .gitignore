@@ -136,3 +136,39 @@ crashlytics-build.properties
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+/[Aa]ssets/Imports
+
+# ---- 공개 저장소용 추가 ----
+# 유료 에셋(FEEL 등): 재배포 금지라 올리지 않는다
+/[Aa]ssets/Imports.meta
+/[Aa]ssets/Feel/
+/[Aa]ssets/Feel.meta
+/[Aa]ssets/AssetStoreTools*
+
+# 로컬에서만 고친 Unity Pipeline 패키지 복사본
+/[Pp]ackages/com.unity.pipeline/
+
+# 비밀 정보, 서명 키
+.env
+.env.*
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+*.mobileprovision
+google-services.json
+GoogleService-Info.plist
+
+# 도구, 임시 파일
+/_to_delete/
+/AgentScripts/
+/[Aa]ssets/Captures/
+/[Aa]ssets/Captures.meta
+.vs/
+.vscode/
+.idea/
+.claude/
+.DS_Store
+Thumbs.db

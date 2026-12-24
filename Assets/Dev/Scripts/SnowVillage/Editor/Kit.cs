@@ -37,7 +37,7 @@ namespace SnowVillage.EditorTools
             if (mats.TryGetValue(name, out var got) && got) return got;
             var m = new Material(Shader.Find("Universal Render Pipeline/Lit")); c.a = alpha; m.SetColor("_BaseColor", c); m.SetFloat("_Smoothness", smooth); m.SetFloat("_Metallic", metal); m.enableInstancing = true;
             if (tex) m.SetTexture("_BaseMap", tex);
-            if (power > 0) { m.EnableKeyword("_EMISSION"); m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None; m.SetColor("_EmissionColor", (emi ? Color.white : c) * power); if (emi) m.SetTexture("_EmissionMap", emi); }
+            if (power > 0) { m.EnableKeyword("_EMISSION"); m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive; /* None이면 URP가 재질을 다시 검사할 때 발광을 꺼 버린다 */ m.SetColor("_EmissionColor", (emi ? Color.white : c) * power); if (emi) m.SetTexture("_EmissionMap", emi); }
             if (!reflect) { m.SetFloat("_EnvironmentReflections", 0); m.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF"); }
             if (alpha < 1)
             {

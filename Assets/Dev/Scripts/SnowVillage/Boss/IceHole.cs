@@ -2,11 +2,11 @@ using UnityEngine;
 
 namespace SnowVillage
 {
-    /// <summary>대왕 물고기의 숨구멍. 위로 뛰어 내려찍으면 눈이 덮이고, 한 번 더 찍으면 단단히 막힌다. 물고기가 밑에서 두드리면 들썩이다 다시 뚫린다.</summary>
+    /// <summary>대왕 물고기의 숨구멍. 위로 뛰어 내려찍으면 눈이 덮이고, 한 번 더 찍으면 꽁꽁 얼어 다시는 뚫리지 않는다. 물고기는 눈만 덮인 구멍을 밑에서 두드려 뚫는다.</summary>
     public class IceHole : MonoBehaviour
     {
         public GameObject water; public Transform cap;
-        /// <summary>0 = 뚫림, 1 = 눈만 덮임(물고기가 뚫고 나온다), 2 = 단단히 막힘.</summary>
+        /// <summary>0 = 뚫림, 1 = 눈만 덮임(두드리면 뚫린다), 2 = 꽁꽁 얾(영영 막힘).</summary>
         public int Level { get; private set; }
         public bool Plugged => Level >= 2;
         public float Size { get; private set; } = 2.6f;

@@ -14,10 +14,11 @@ namespace SnowVillage
         public Transform heat, footL, footR, mouth; public GameObject fire, ash; public ParticleSystem steam;
         public Mode State { get; private set; } = Mode.Enter;
         public override bool Open => false;
+        public override float FrostFloor => 20f;
         public bool Hungry => State == Mode.Inhale || State == Mode.Gape;
         readonly List<Item> belly = new List<Item>(); float shoot = 1.5f, walk, eaten, puff, ting, chill;
         public Vector3 Mouth => transform.position + transform.forward * scale * 1.05f + Vector3.up * scale * 1f;
-        float Range => (3.4f + Rage * 1.6f + scale) * (chill > 0f ? .4f : 1f);
+        float Range => (3.8f + Rage * 2.4f + scale) * (chill > 0f ? .4f : 1f);
         /// <summary>흔들면 열기가 잠깐 움츠러든다.</summary>
         public override void OnShake(bool big, Vector3 dir, Vector3 at) { if (Dead) return; chill = Mathf.Max(chill, big ? 4f : 1.4f); steam.Play(); }
 
@@ -38,13 +39,14 @@ namespace SnowVillage
             {
                 case Mode.Enter: if (timer <= 0) Go(Mode.Walk, 3f); break;
                 case Mode.Walk:
-                    walk += dt * (5f + Rage * 4f); Turn(to, 110f, dt); if (to.magnitude > s * 2f + ball.Radius) Forward(3.2f + Rage * 3.4f, dt); Bulldoze();
+                    walk += dt * (5f + Rage * 4f); Turn(to, 110f, dt); if (to.magnitude > s * 2f + ball.Radius) Forward(3.8f + Rage * 4f, dt); Bulldoze();
                     footL.localPosition = new Vector3(-.4f, .12f + Mathf.Max(0, Mathf.Sin(walk)) * .35f, 0); footR.localPosition = new Vector3(.4f, .12f + Mathf.Max(0, -Mathf.Sin(walk)) * .35f, 0); body.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(walk) * 6f + wobble.CurrentValue * .3f);
                     if ((shoot -= dt) < 0f) { int n = 3 + Mathf.RoundToInt(Rage * 4f); shoot = 2.1f - Rage; Sfx.Play("fire"); for (int i = 0; i < n; i++) { var o = Random.insideUnitCircle * (i == 0 ? 0f : 7f); Lob(ball.Flat + ball.Velocity * .8f + new Vector3(o.x, 0, o.y), true, s * .45f); } }
                     if (timer <= 0f) { Go(Mode.Gape, .8f); Sfx.Play("roar", 1.2f); Game.I.Hud.Float("입을 벌린다! 지금 던져 넣어요!", transform.position + Vector3.up * s * 3.6f, Palette.Gold, 46); }
                     break;
                 case Mode.Gape: Turn(to, 160f, dt); body.localRotation = Quaternion.Euler(-14f, 0, 0); Suck(dt, to); if (State == Mode.Gape && timer <= 0f) Go(Mode.Inhale, 3.3f - Rage * .7f); break;
-                case Mode.Inhale: Turn(to, 60f, dt); body.localRotation = Quaternion.Euler(12f + Mathf.Sin(Time.time * 30f) * 2f, 0, 0); Suck(dt, to); if (State == Mode.Inhale && timer <= 0f) Finish(); break;
+                case Mode.Inhale: Turn(to, 60f, dt); if (Rage >= .5f && (shoot -= dt) < 0f) { shoot = .9f; Sfx.Play("fire", 1.2f, .6f); for (int i = 0; i < 2; i++) { var o = Random.insideUnitCircle * 5f; Lob(ball.Flat + ball.Velocity * .6f + new Vector3(o.x, 0, o.y), true, s * .4f); } }   // 반쯤 지치면 삼키면서도 불똥을 튀긴다
+                    body.localRotation = Quaternion.Euler(12f + Mathf.Sin(Time.time * 30f) * 2f, 0, 0); Suck(dt, to); if (State == Mode.Inhale && timer <= 0f) Finish(); break;
                 case Mode.Choke:
                     body.localRotation = Quaternion.Euler(Mathf.Sin(Time.time * 26f) * 9f, 0, wobble.CurrentValue * .3f); if ((puff -= dt) < 0f) { puff = .5f; Sfx.Play("sizzle", 1.3f, .5f); steam.Play(); }
                     if (timer <= 0f) { Go(Mode.Walk, 6.2f - Rage * 1.6f); Sfx.Play("roar"); }
@@ -66,11 +68,11 @@ namespace SnowVillage
         {
             it.Absorb(); it.gameObject.SetActive(false); belly.Add(it); float w = it.need >= 2.2f ? 1.4f : it.need >= 1.2f ? 1f : it.need >= .5f ? .4f : .1f; eaten += w; Sfx.Play("pop", .5f, .6f); wobble.Bump(120f); Game.I.Burst(Mouth, 12, false);
             if (w >= 1f) { Game.I.Hud.Float(w > 1f ? "건물이 목에 걸렸다!" : "꿀꺽! 켁!", Mouth + Vector3.up * scale * 2f, Palette.Gold, 48); Game.I.Kick(.8f); }
-            if (eaten >= 3.4f) Finish();
+            if (eaten >= 4.2f) Finish();
         }
         void Finish()
         {
-            Sfx.Loop("frost_loop", 0f); int n = eaten >= 3.4f ? 2 : eaten >= .95f ? 1 : 0; var gm = Game.I;
+            Sfx.Loop("frost_loop", 0f); int n = eaten >= 4.2f ? 2 : eaten >= .95f ? 1 : 0; var gm = Game.I;
             if (n < 1) { Go(Mode.Walk, 5f - Rage * 1.4f); shoot = .3f; gm.Hud.Float(eaten > 0f ? "더 무거운 걸 먹여요!" : "꺼억!", transform.position + Vector3.up * scale * 3.4f, Palette.Cream, 40); Sfx.Play("roar"); for (int i = 0; i < 6; i++) Lob(transform.position + Quaternion.Euler(0, i * 60f, 0) * Vector3.forward * (6f + scale * 2f), true, scale * .4f); return; }
             Hp = Mathf.Max(0, Hp - n); gm.Fx.BossHit.PlayFeedbacks(); gm.Kick(1.5f); Sfx.Play("hit"); gm.Confetti(transform.position + Vector3.up * scale * 2f, 50); gm.AddEnergy(.4f); wobble.Bump(300f);
             if (Hp <= 0) { gm.Hud.Float("다 토해 냈다!", transform.position + Vector3.up * scale * 3f, Palette.Gold, 54); StartCoroutine(Spit()); Defeat(-transform.forward); return; }

@@ -40,7 +40,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 697344623065713319}
-  m_Mesh: {fileID: -4564279879643256959, guid: b5affb6d9dd2c684b80eff61b9bf592f, type: 2}
+  m_Mesh: {fileID: -3243585927148690838, guid: b5affb6d9dd2c684b80eff61b9bf592f, type: 2}
 --- !u!23 &8752828526751065312
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -140,10 +140,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9d4018ba2aa4f0443910afca8c9e47b5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SnowVillage.Stove
-  minRange: 4
-  maxRange: 6.6
-  period: 4.5
-  meltPerSecond: 0.11
+  minRange: 4.6
+  maxRange: 7.8
+  period: 4
+  meltPerSecond: 0.14
   heat: {fileID: 925138898073518901}
   fire: {fileID: 2506714756632218500}
   post: {fileID: 4128660413847565577}
@@ -361,7 +361,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 4174379969260442350}
-  m_Mesh: {fileID: -2277726393550376846, guid: b5affb6d9dd2c684b80eff61b9bf592f, type: 2}
+  m_Mesh: {fileID: 147378315201914814, guid: b5affb6d9dd2c684b80eff61b9bf592f, type: 2}
 --- !u!23 &5878824222955713182
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -5248,7 +5248,7 @@ ParticleSystemRenderer:
   m_VertexStreams: 00010304
   m_UseCustomTrailVertexStreams: 0
   m_TrailVertexStreams: 00010304
-  m_Mesh: {fileID: -4572142318931440637, guid: b5affb6d9dd2c684b80eff61b9bf592f, type: 2}
+  m_Mesh: {fileID: -4598222874359387420, guid: b5affb6d9dd2c684b80eff61b9bf592f, type: 2}
   m_Mesh1: {fileID: 0}
   m_Mesh2: {fileID: 0}
   m_Mesh3: {fileID: 0}
@@ -5296,7 +5296,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 9197264318896724024}
-  m_Mesh: {fileID: -3944432352951131656, guid: b5affb6d9dd2c684b80eff61b9bf592f, type: 2}
+  m_Mesh: {fileID: -1503418179904634200, guid: b5affb6d9dd2c684b80eff61b9bf592f, type: 2}
 --- !u!23 &5241691345782935688
 MeshRenderer:
   m_ObjectHideFlags: 0

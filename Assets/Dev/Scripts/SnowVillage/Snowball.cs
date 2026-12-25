@@ -15,7 +15,7 @@ namespace SnowVillage
         [Tooltip("할머니의 방에서 구르는 빠르기")] public float roomSpeed = 4.8f;
         [Header("성장")]
         [Tooltip("한 번 품을 때 부피가 늘어나는 비율")] public float growth = .2f;
-        [Tooltip("이 크기에 가까울수록 더디게 자란다(반지름 m)")] public float softLimit = 4.4f;
+        [Tooltip("이 크기에 가까울수록 더디게 자란다(반지름 m)")] public float softLimit = 4.1f;
         [Header("깎임")]
         [Tooltip("맞았을 때 줄어드는 양의 비율. 1이면 원래대로, 0이면 안 줄어든다")] public float hurtScale = .45f;
         [Tooltip("한 번에 줄어들 수 있는 최대 반지름(m)")] public float hurtMax = .28f;
@@ -128,6 +128,7 @@ namespace SnowVillage
             for (int i = 0; i < Held.Count; i++) if (Held[i] && Held[i].fragment >= 0) { var it = Held[i]; Held.RemoveAt(i); dirs.RemoveAt(i); return it; }
             return null;
         }
+        public void Release(Item it) { int i = Held.IndexOf(it); if (i >= 0) { Held.RemoveAt(i); dirs.RemoveAt(i); } }
         /// <summary>품은 것 중 가장 무거운 것을 꺼낸다. 기억과 살아 있는 것은 빼고.</summary>
         public Item TakeHeaviest()
         {

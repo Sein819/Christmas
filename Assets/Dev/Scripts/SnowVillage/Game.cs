@@ -253,7 +253,7 @@ namespace SnowVillage
             if (hud.SettingsOpen) return;
             if (story.Playing) { story.Next(); return; }
             if (Phase == Phase.Title) { TitleStart(); return; }
-            if (hud.CardOpen) { hud.PressPrimary(); return; }
+            if (hud.CardOpen) { if (hud.CardReady) hud.PressPrimary(); return; }
             if (!WorldLive) return;
             charging = true; Charge = 0;
         }

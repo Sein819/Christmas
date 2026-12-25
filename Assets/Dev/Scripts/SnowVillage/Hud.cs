@@ -30,7 +30,7 @@ namespace SnowVillage
 
         readonly List<Pop> pops = new List<Pop>();
         readonly MMSpringFloat cardSpring = new MMSpringFloat { Damping = .55f, Frequency = 3.2f }, sizeSpring = new MMSpringFloat { Damping = .4f, Frequency = 5f }, comboSpring = new MMSpringFloat { Damping = .35f, Frequency = 6f }, gaugeSpring = new MMSpringFloat { Damping = .3f, Frequency = 5f };
-        float fadeTo, warnTime, shownSize = .5f, bannerTime, energy, charge, lastEnergy; bool cold, canBig; int lastCombo; Action primary; int[] slotState = { -1, -1, -1 };
+        float fadeTo, warnTime, shownSize = .5f, bannerTime, energy, charge, lastEnergy; bool cold, canBig; float cardAt; int lastCombo; Action primary; int[] slotState = { -1, -1, -1 };
         readonly List<(Text text, string ko)> labels = new List<(Text, string)>();
         static readonly Color Dim = new Color(1, 1, 1, .28f);
 
@@ -145,7 +145,7 @@ namespace SnowVillage
         }
         void Open(string head, string body, (string label, Action act)[] b)
         {
-            CardSettings(false); cardTitle.text = Loc.T(head); cardBody.text = Loc.T(body); primary = b[0].act; float w = b.Length == 1 ? 380 : b.Length == 2 ? 330 : 256;
+            CardSettings(false); cardTitle.text = Loc.T(head); cardBody.text = Loc.T(body); primary = b[0].act; cardAt = Time.unscaledTime; float w = b.Length == 1 ? 380 : b.Length == 2 ? 330 : 256;
             for (int i = 0; i < cardButtons.Length; i++)
             {
                 bool on = i < b.Length; cardButtons[i].gameObject.SetActive(on); if (!on) continue;
@@ -164,6 +164,8 @@ namespace SnowVillage
             }
         }
         public void HideCard() { card.gameObject.SetActive(false); perkRoot.gameObject.SetActive(false); primary = null; }
+        /// <summary>컷신을 넘기려고 연타한 Space가 막 열린 카드까지 눌러 버리지 않도록 잠깐 기다린다.</summary>
+        public bool CardReady => Time.unscaledTime - cardAt > .6f;
         public void PressPrimary() { if (card.gameObject.activeSelf && primary != null) { Sfx.Play("click"); primary(); } }
 
         void Update()

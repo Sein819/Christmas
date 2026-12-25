@@ -17,7 +17,7 @@ namespace SnowVillage
         [Tooltip("유리 너머에서 말할 때 하늘에 번지는 빛")] public Light sky; public Transform halo;
 
         public bool Playing { get; private set; }
-        Game g; Hud hud; bool next, skip; Vector3 ghost, at; float power, voice, step, fade, lean, leanTo, floorY, soft, bob; bool left; GameObject prop; Renderer who; Vector3 faceTo, was; MaterialPropertyBlock block; float mote; Color hue;
+        Game g; Hud hud; bool next, skip; Vector3 ghost, at; float power, voice, step, fade, lean, leanTo, floorY, soft, bob; bool left; GameObject prop; Renderer who; Vector3 faceTo, was; MaterialPropertyBlock block; float mote; Color hue; Coroutine going, leaping;
         /// <summary>마을의 달빛 아래, 할머니의 방, 불 켜진 창문 앞. 어디서나 옅은 노란빛으로 보이도록 자리마다 조금씩 다르다.</summary>
         static readonly Color Moonlit = new Color(1.5f, 1.1f, .36f, .5f), Indoor = new Color(1.12f, .94f, .56f, .24f), Backlit = new Color(.95f, .55f, .1f, .8f);
         /// <summary>유리 너머에서 들여다보는 얼굴 쪽.</summary>
@@ -25,7 +25,7 @@ namespace SnowVillage
         StageMap Map => g.Map; Snowball Ball => g.Ball; Vector3 B => Ball.transform.position;
 
         void Awake() { Rest(); }
-        void Rest() { Playing = false; next = skip = false; power = voice = 0; glow.intensity = 0; sky.intensity = 0; halo.gameObject.SetActive(false); cam.Priority = -1; if (prop) Destroy(prop); foreach (var f in figures) f.gameObject.SetActive(false); giant.gameObject.SetActive(false); who = null; fade = lean = leanTo = 0; transform.position = Vector3.zero; }
+        void Rest() { StopAllCoroutines(); going = leaping = null; Playing = false; next = skip = false; power = voice = 0; glow.intensity = 0; sky.intensity = 0; halo.gameObject.SetActive(false); cam.Priority = -1; if (prop) Destroy(prop); foreach (var f in figures) f.gameObject.SetActive(false); giant.gameObject.SetActive(false); who = null; fade = lean = leanTo = 0; transform.position = Vector3.zero; }
         /// <summary>장면이 바뀌어 컷신을 그만둘 때.</summary>
         public void Abort(Game game) { g = game; hud = g.Hud; Rest(); hud.ShowStory(false); }
         public void Next() { if (hud.Typing) hud.FinishLine(); else next = true; }
@@ -77,6 +77,12 @@ namespace SnowVillage
         IEnumerator Dark(Action act) { if (skip) { act(); yield break; } hud.Fade(1); yield return new WaitForSeconds(.4f); act(); hud.Fade(0); }
 
         // ---------- 움직임 ----------
+        // 곁가지 움직임은 모두 이 컴포넌트에서 돌린다. 컷신이 끝나거나 건너뛰면 Rest()가 한꺼번에 멈춘다.
+        void Halt(ref Coroutine c) { if (c != null) StopCoroutine(c); c = null; }
+        /// <summary>형체의 움직임. 앞의 것이 남아 있으면 멈추고 바꾼다.</summary>
+        void Stroll(IEnumerator move) { Halt(ref going); going = StartCoroutine(move); }
+        /// <summary>눈덩이의 움직임.</summary>
+        void Leap(IEnumerator move) { Halt(ref leaping); leaping = StartCoroutine(move); }
         /// <summary>빛의 형체가 걷는다. 발자국이 남는다.</summary>
         IEnumerator Walk(float speed, bool prints, params Vector3[] to)
         {
@@ -116,28 +122,28 @@ namespace SnowVillage
         // ---------- 시작 ----------
         public IEnumerator Intro(int stage)
         {
-            var L = Map.info.introLines; Open(true, 0); Ball.Freeze(true); PlaceBall(Map.spawn.position, .5f); Vector3 b = B; hud.Fade(0); IEnumerator walk;
+            var L = Map.info.introLines; Open(true, 0); Ball.Freeze(true); PlaceBall(Map.spawn.position, .5f); Vector3 b = B; hud.Fade(0);
             if (stage == 0)
             {
                 yield return Shot(new Vector3(26, 26, -190), new Vector3(8, 16, -112), new Vector3(0, -4, 0), new Vector3(0, 4, 0), 4f, L[0]);
                 yield return Dark(() => Aim(new Vector3(-15, 15, -38), Vector3.up * 3f));
                 yield return Shot(new Vector3(-15, 15, -38), new Vector3(-5, 11, -33), Vector3.up * 3f, Vector3.up * 5f, 3.6f, L[1]);
-                Face(new Vector3(-3, 0, -4)); Appear(b + new Vector3(8, -b.y, -9), 16f, 0, new Vector3(-1, 0, 1)); walk = Walk(2.6f, true, new Vector3(b.x + 4.5f, 0, b.z - 6f), new Vector3(b.x + 1.2f, 0, b.z - 1.7f)); g.StartCoroutine(walk);
+                Face(new Vector3(-3, 0, -4)); Appear(b + new Vector3(8, -b.y, -9), 16f, 0, new Vector3(-1, 0, 1)); Stroll(Walk(2.6f, true, new Vector3(b.x + 4.5f, 0, b.z - 6f), new Vector3(b.x + 1.2f, 0, b.z - 1.7f)));
                 yield return Shot(b + new Vector3(-4.6f, 2.4f, -5.2f), b + new Vector3(-2.7f, 1.3f, -3.6f), b + new Vector3(3, 0, -3), b + new Vector3(.5f, .1f, -.6f), 5f, L[2]);
                 g.Kick(1.1f); Sfx.Play("roar", .5f, .25f); g.Air.Storm();
                 yield return Shot(new Vector3(-7, 9, -23), new Vector3(-6, 8.5f, -20), new Vector3(0, 36, 86), Sky, 4.8f, L[3]);
                 power = 0; yield return Memories(L[4]); Face(new Vector3(2.8f, 0, 3.2f));
                 yield return Shot(b + new Vector3(2.8f, 1f, 3.2f), b + new Vector3(1.8f, .6f, 2.4f), b, b, 1.4f, L[5], null); 
-                g.StartCoroutine(Turn(Vector3.forward)); g.StartCoroutine(Hop(2)); yield return Shot(b + new Vector3(1.6f, 1.1f, -4.6f), b + new Vector3(0, 2.6f, -7f), b + Vector3.up * .3f, new Vector3(0, 5, 0), 3f, L[6]);
+                StartCoroutine(Turn(Vector3.forward)); Leap(Hop(2)); yield return Shot(b + new Vector3(1.6f, 1.1f, -4.6f), b + new Vector3(0, 2.6f, -7f), b + Vector3.up * .3f, new Vector3(0, 5, 0), 3f, L[6]);
             }
             else if (stage == 1)
             {
                 Vector3 c = Map.lakeCenter; Vector3 O(float a, float r) => c + new Vector3(Mathf.Sin(a) * r, 0, Mathf.Cos(a) * r);
                 var kids = Map.contents.Find("Skaters"); var kid = Map.fragments[2].support; if (kids) kids.gameObject.SetActive(false); if (kid) kid.gameObject.SetActive(false);   // 지금은 혼자다
                 yield return Shot(new Vector3(31, 17, 6), new Vector3(24, 11, 10), c, c, 3.8f, L[0]);
-                Appear(O(2.4f, 11), 20f, 1, O(1.9f, 10) - O(2.4f, 11)); var arc = new Vector3[14]; for (int i = 0; i < 14; i++) arc[i] = O(2.4f - i * .26f, 11f - i * .25f + Mathf.Sin(i * 1.7f) * .8f); walk = Walk(6f, false, arc); g.StartCoroutine(walk);
+                Appear(O(2.4f, 11), 20f, 1, O(1.9f, 10) - O(2.4f, 11)); var arc = new Vector3[14]; for (int i = 0; i < 14; i++) arc[i] = O(2.4f - i * .26f, 11f - i * .25f + Mathf.Sin(i * 1.7f) * .8f); Stroll(Walk(6f, false, arc));
                 yield return Shot(new Vector3(8.5f, 3.4f, -5f), new Vector3(6f, 2.2f, -3f), Vector3.up * .8f, Vector3.up * .8f, 4.4f, L[1], () => ghost);
-                g.StopCoroutine(walk); g.Burst(ghost + Vector3.up * .3f, 60, true); g.Kick(.9f); Sfx.Play("bonk", .8f); power = 12f; leanTo = 52f; var q = ghost; var side = (new Vector3(20, 0, 10) - q); side.y = 0; side.Normalize();
+                Halt(ref going); g.Burst(ghost + Vector3.up * .3f, 60, true); g.Kick(.9f); Sfx.Play("bonk", .8f); power = 12f; leanTo = 52f; var q = ghost; var side = (new Vector3(20, 0, 10) - q); side.y = 0; side.Normalize();
                 yield return Shot(q + side * 7f + Vector3.up * 2.4f, q + side * 5.5f + Vector3.up * 1.7f, q + Vector3.up * .5f, q + Vector3.up * .5f, 2.4f, L[2]);
                 power = 30f; leanTo = 0f; yield return Shot(q + side * 5.5f + Vector3.up * 1.7f, q + side * 5f + Vector3.up * 1.2f, q + Vector3.up * 1f, Sky, 4.8f, L[3]);
                 if (kids) kids.gameObject.SetActive(true); if (kid) kid.gameObject.SetActive(true);
@@ -150,10 +156,10 @@ namespace SnowVillage
                 yield return Shot(new Vector3(6, 33, -46), new Vector3(0, 21, -38), Vector3.up * 2f, Vector3.up * 5f, 4f, L[0]);
                 Appear(w + f * .28f - Vector3.up * 1.3f, 22f, 2, f, 1f, w.y - .62f, .3f); hue = Backlit;
                 yield return Shot(w + f * 11f + r * 3f + Vector3.up * 2f, w + f * 7f + r * 2f + Vector3.up * .6f, w, w, 3.8f, L[1]);
-                g.StartCoroutine(Knock(w)); yield return Shot(w + f * 5f + r * 1.2f, w + f * 3.8f + r * .8f, w, w, 3f, L[2]);
+                StartCoroutine(Knock(w)); yield return Shot(w + f * 5f + r * 1.2f, w + f * 3.8f + r * .8f, w, w, 3f, L[2]);
                 yield return Shot(new Vector3(-10, 14, -18), new Vector3(-9, 13, -15), new Vector3(0, 40, 86), Sky, 4.8f, L[3]);
                 power = 0; yield return Memories(L[4]);
-                Face(new Vector3(2, 0, -3)); g.StartCoroutine(Hop(1)); yield return Shot(b + new Vector3(2.8f, 1.2f, -4f), b + new Vector3(1.8f, .7f, -2.7f), b, b, 3f, L[5]);
+                Face(new Vector3(2, 0, -3)); Leap(Hop(1)); yield return Shot(b + new Vector3(2.8f, 1.2f, -4f), b + new Vector3(1.8f, .7f, -2.7f), b, b, 3f, L[5]);
             }
             Finish(b);
         }
@@ -168,27 +174,27 @@ namespace SnowVillage
             {
                 var m = Map.fragments[0].transform.position; var o = new Vector3(m.x, 0, m.z).normalized; yield return Shot(m + o * 7f + Vector3.up * 1.5f, m + o * 4.6f + Vector3.up * .4f, m, m, 3.4f, L[0]);
                 var b = new Vector3(0, .8f, -13); yield return Dark(() => { PlaceBall(b, .8f); Face(Vector3.back); Aim(b + new Vector3(-6, 3, -8), b); });
-                Appear(new Vector3(7, 0, -21), 16f, 0, new Vector3(-1, 0, 1)); g.StartCoroutine(Walk(3f, true, new Vector3(4.4f, 0, -16), new Vector3(3f, 0, -14.6f))); g.StartCoroutine(Later(1.8f, Snowman(new Vector3(1.9f, 0, -13), Vector3.back)));
+                Appear(new Vector3(7, 0, -21), 16f, 0, new Vector3(-1, 0, 1)); Stroll(Walk(3f, true, new Vector3(4.4f, 0, -16), new Vector3(3f, 0, -14.6f))); StartCoroutine(Later(1.8f, Snowman(new Vector3(1.9f, 0, -13), Vector3.back)));
                 yield return Shot(b + new Vector3(-6, 3, -8), b + new Vector3(-3, 1.6f, -6), b + Vector3.right, b + new Vector3(1.2f, .4f, 0), 5.2f, L[1]);
-                g.StartCoroutine(Walk(2.6f, true, new Vector3(6, 0, -19), new Vector3(9, 0, -27)));
+                Stroll(Walk(2.6f, true, new Vector3(6, 0, -19), new Vector3(9, 0, -27)));
                 yield return Shot(new Vector3(-7, 9, -23), new Vector3(-6, 8.5f, -20), new Vector3(0, 36, 86), Sky, 4.8f, L[2]);
                 yield return Shot(b + new Vector3(-3, 3, -9), new Vector3(-6, 17, -38), b, Vector3.up * 5f, 4.6f, L[3]);
             }
             else if (stage == 1)
             {
                 var c = Map.lakeCenter; var b = c + new Vector3(0, 0, -15.5f); yield return Dark(() => { PlaceBall(b, .8f); Face(Vector3.forward); prop = Instantiate(g.assets.snowman, c, Quaternion.identity, Map.transform); foreach (var q in prop.GetComponentsInChildren<Collider>()) q.enabled = false; Aim(c + new Vector3(15, 6, -8), c); });
-                var spin = Together(c); g.StartCoroutine(spin); yield return Shot(c + new Vector3(15, 6, -8), c + new Vector3(10, 4, -9), c + Vector3.up, c + Vector3.up, 4f, L[0]);
+                Stroll(Together(c)); yield return Shot(c + new Vector3(15, 6, -8), c + new Vector3(10, 4, -9), c + Vector3.up, c + Vector3.up, 4f, L[0]);
                 yield return Shot(c + new Vector3(-7, 2.6f, -8), c + new Vector3(-5, 2f, -8), c + Vector3.up, c + Vector3.up, 4f, L[1]);
                 yield return Shot(c + new Vector3(2, 1.4f, -10), c + new Vector3(1, 1f, -10), c + Vector3.up, Sky, 4.8f, L[2]);
-                yield return Shot(b + new Vector3(-2.8f, 1.5f, 5.4f), b + new Vector3(-1.4f, .7f, 3.8f), b, b, 4.4f, L[3]); g.StopCoroutine(spin);
+                yield return Shot(b + new Vector3(-2.8f, 1.5f, 5.4f), b + new Vector3(-1.4f, .7f, 3.8f), b, b, 4.4f, L[3]); Halt(ref going);
             }
             else
             {
                 var h = NearHouse(); Vector3 hp = h ? h.transform.position : new Vector3(0, 0, -22), f = h ? h.transform.forward : Vector3.forward, r = Vector3.Cross(Vector3.up, f), w = hp + f * 2.3f + r * 1.45f + Vector3.up * 3.85f, b = hp + f * 4.6f;
                 Appear(w + f * .28f - Vector3.up * 1.3f, 24f, 2, f, 1f, w.y - .62f, .3f); hue = Backlit; yield return Shot(w + f * 9f + r * 3f, w + f * 6f + r * 1.5f, w, w, 3.4f, L[0]);
-                var her = hp + f * 4.3f - r * 1.3f; PlaceBall(b, .6f); Face(her - b); Appear(hp + f * 3.2f - r * .9f, 24f, 2, f); g.StartCoroutine(Walk(.7f, true, her)); faceTo = r; yield return Shot(b + f * 5.6f + r * 1.6f + Vector3.up * 1.9f, b + f * 4.2f + r * 1f + Vector3.up * 1f, b - r * .5f + Vector3.up * .3f, b - r * .6f + Vector3.up * .3f, 4f, L[1]);
+                var her = hp + f * 4.3f - r * 1.3f; PlaceBall(b, .6f); Face(her - b); Appear(hp + f * 3.2f - r * .9f, 24f, 2, f); Stroll(Walk(.7f, true, her)); faceTo = r; yield return Shot(b + f * 5.6f + r * 1.6f + Vector3.up * 1.9f, b + f * 4.2f + r * 1f + Vector3.up * 1f, b - r * .5f + Vector3.up * .3f, b - r * .6f + Vector3.up * .3f, 4f, L[1]);
                 power = 40f; faceTo = b - her; yield return Shot(b + f * 3.6f + r * 1.3f + Vector3.up * .5f, b + f * 3.2f + r * 1f + Vector3.up * .3f, b - r * .6f + Vector3.up * .3f, b - r * .8f + Vector3.up * .5f, 4.4f, L[2]);
-                Face(f); g.StartCoroutine(Hop(5, 1.3f)); g.Confetti(b + Vector3.up * 3f, 60); yield return Shot(b + f * 4f + r + Vector3.up, b + f * 13f + r * 3f + Vector3.up * 8f, b + Vector3.up * .5f, b + Vector3.up * 2f, 4.2f, L[3]);
+                Face(f); Leap(Hop(5, 1.3f)); g.Confetti(b + Vector3.up * 3f, 60); yield return Shot(b + f * 4f + r + Vector3.up, b + f * 13f + r * 3f + Vector3.up * 8f, b + Vector3.up * .5f, b + Vector3.up * 2f, 4.2f, L[3]); Halt(ref leaping); PlaceBall(b, .6f);
             }
             Close(0f);
         }
@@ -216,7 +222,7 @@ namespace SnowVillage
             yield return Shot(o + new Vector3(16, 26, -30), o + new Vector3(12, 20, 30), o + new Vector3(0, 4, 60), o + new Vector3(0, 6, 150), 5f, L[1]);
             var e = r.goal.position; InBed(e, 30f); yield return Shot(e + new Vector3(9, 9, -30), e + new Vector3(4, 7, -21), e + new Vector3(0, 4, 6), e + new Vector3(0, 7, 8), 4.4f, L[2]); power = 0;
             yield return Shot(b + new Vector3(10, 3, 12), b + new Vector3(9, 4, 15), b + new Vector3(0, 1, 9), new Vector3(o.x - 70, 26, b.z + 4), 4.6f, L[3]);
-            Face(new Vector3(1.8f, 0, 3)); g.StartCoroutine(Hop(2)); yield return Shot(b + new Vector3(3f, 1.6f, 5.4f), b + new Vector3(2f, .9f, 3.8f), b, b, 3.4f, L[4]);
+            Face(new Vector3(1.8f, 0, 3)); Leap(Hop(2)); yield return Shot(b + new Vector3(3f, 1.6f, 5.4f), b + new Vector3(2f, .9f, 3.8f), b, b, 3.4f, L[4]);
             r.Begin(g); Face(Vector3.forward); Close(1.1f);
         }
         /// <summary>침대에 일어나 앉은 할머니. 이불 위로 노란빛 형체만 보인다.</summary>
@@ -228,9 +234,9 @@ namespace SnowVillage
             InBed(e, 34f); yield return Shot(b + new Vector3(-7f, 3.4f, -11.5f), b + new Vector3(-5f, 2.4f, -9.5f), b + new Vector3(0, 3f, 6f), b + new Vector3(0, 5f, 10f), 4.6f, L[0]);
             yield return Shot(b + new Vector3(2.6f, 1f, 4f), b + new Vector3(1.8f, .6f, 3.2f), b, b, 6f, L[1]);
             power = 60f; leanTo = -12f; g.Air.Flash(.8f); yield return Shot(b + new Vector3(2.4f, .5f, -6.5f), b + new Vector3(1.6f, .2f, -5.4f), b + new Vector3(0, 4.5f, 8f), b + new Vector3(0, 6f, 9f), 5f, L[2]);
-            g.StartCoroutine(Hop(4, 1.1f)); g.Confetti(b + Vector3.up * 3f, 60); yield return Shot(b + new Vector3(0, 1f, 5f), b + new Vector3(.4f, 1.6f, 7f), b + Vector3.up * .4f, b + Vector3.up * .5f, 4.6f, L[3]);
-            var gl = r.tinyGlobe.position; Face(new Vector3(-4f, 0, -6.5f)); g.StartCoroutine(Into(b, gl)); yield return Shot(gl + new Vector3(-7f, 4f, -9f), gl + new Vector3(-4f, 3f, -6.5f), gl + Vector3.up * 1.5f, gl + Vector3.up * 2f, 5.4f, L[4]);
-            hud.Fade(1); yield return new WaitForSeconds(.5f); Close(0f); hud.Fade(0);
+            Leap(Hop(4, 1.1f)); g.Confetti(b + Vector3.up * 3f, 60); yield return Shot(b + new Vector3(0, 1f, 5f), b + new Vector3(.4f, 1.6f, 7f), b + Vector3.up * .4f, b + Vector3.up * .5f, 4.6f, L[3]);
+            var gl = r.tinyGlobe.position; Face(new Vector3(-4f, 0, -6.5f)); Leap(Into(b, gl)); yield return Shot(gl + new Vector3(-7f, 4f, -9f), gl + new Vector3(-4f, 3f, -6.5f), gl + Vector3.up * 1.5f, gl + Vector3.up * 2f, 5.4f, L[4]);
+            hud.Fade(1); yield return new WaitForSeconds(.5f); Halt(ref leaping); Ball.transform.position = gl + Vector3.up * 1.9f; Close(0f); hud.Fade(0);
         }
         IEnumerator Into(Vector3 a, Vector3 to)
         { yield return new WaitForSeconds(1.2f); for (float t = 0; t < 1f; t += Time.deltaTime / 1.6f) { Ball.transform.position = Vector3.Lerp(a, to + Vector3.up * 1.9f, Mathf.SmoothStep(0, 1, t)) + Vector3.up * Mathf.Sin(t * Mathf.PI) * 4f; yield return null; } g.Confetti(to + Vector3.up * 3f, 70); g.Air.Flash(1f); Sfx.Play("bank"); }

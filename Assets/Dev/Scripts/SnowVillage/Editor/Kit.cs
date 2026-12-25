@@ -11,7 +11,7 @@ namespace SnowVillage.EditorTools
     {
         public const string Dev = "Assets/Dev/", MatDir = Dev + "Materials/Village/", ModelDir = Dev + "Models/Village/", PrefabDir = Dev + "Prefabs/", TexDir = Dev + "Sprites/Village/";
         static readonly Dictionary<string, Material> mats = new Dictionary<string, Material>();
-        public static Material Village, Snow, Silver, Trim, GlassOut, GlassIn, Ice, IceCube, Beam, Heat, Warning, Shadow, FrostGround, FrostWall, PSnow, PGold, PIce, PSmoke, PFire, Fire, Aim, Tracks, Halo;
+        public static Material Village, Snow, Silver, Trim, GlassOut, GlassIn, Ice, IceCube, Beam, Heat, Warning, Shadow, FrostGround, FrostWall, PSnow, PGold, PIce, PSmoke, PFire, Fire, Aim, Tracks, Halo, Ghost;
 
         public static void Folder(string path)
         {
@@ -63,7 +63,7 @@ namespace SnowVillage.EditorTools
             GlassIn = Custom("M_GlobeGlassInside", "SnowVillage/Globe Glass", m => { m.SetFloat("_Cull", 1); m.SetFloat("_Rim", 3.2f); m.SetFloat("_Strength", .3f); m.SetFloat("_Window", 0f); });
             FrostGround = Custom("M_FrostGround", "SnowVillage/Frost Ground", m => { });
             Material Mist(string n, string shape, float idx, Color c, float glow, float cull = 0) => Custom(n, "SnowVillage/Mist", m => { m.EnableKeyword(shape); m.SetFloat("_Shape", idx); m.SetColor("_Color", c); m.SetFloat("_Glow", glow); m.SetFloat("_Cull", cull); });
-            FrostWall = Mist("M_FrostWall", "_SHAPE_WALL", 0, new Color(.66f, .9f, 1f, .75f), 1.15f); Heat = Mist("M_Heat", "_SHAPE_DISC", 1, new Color(1f, .42f, .12f, .8f), 1.5f); Halo = Custom("M_Halo", "SnowVillage/Halo", m => { m.SetColor("_Color", new Color(1f, .74f, .42f)); m.SetFloat("_Glow", .85f); }); Warning = Mist("M_Warning", "_SHAPE_RING", 2, new Color(1f, .25f, .2f, .75f), 1.5f);
+            FrostWall = Mist("M_FrostWall", "_SHAPE_WALL", 0, new Color(.66f, .9f, 1f, .75f), 1.15f); Heat = Mist("M_Heat", "_SHAPE_DISC", 1, new Color(1f, .42f, .12f, .8f), 1.5f); Halo = Custom("M_Halo", "SnowVillage/Halo", m => { m.SetColor("_Color", new Color(1f, .74f, .42f)); m.SetFloat("_Glow", .4f); }); Ghost = Custom("M_Memory", "SnowVillage/Memory", m => m.renderQueue = 3020); Warning = Mist("M_Warning", "_SHAPE_RING", 2, new Color(1f, .25f, .2f, .75f), 1.5f);
         }
 
         // ---------- 메시와 프리팹 ----------

@@ -96,6 +96,15 @@ namespace SnowVillage
             }
         }
 
+        /// <summary>아직 마을에 남아 있는 kind의 수.</summary>
+        public int Stock(string kind) { int n = 0; foreach (var it in Items) if (it && !it.Absorbed && it.fragment < 0 && it.kind == kind && it.gameObject.activeInHierarchy) n++; return n; }
+        /// <summary>눈덩이가 품은 kind를 n개까지 제자리로 돌려보낸다. 서리 안쪽이고 눈덩이에서 먼 것부터.</summary>
+        public int Regrow(string kind, int n)
+        {
+            var list = ball.Held.FindAll(x => x && x.fragment < 0 && x.kind == kind && (x.HomePos - ball.Flat).magnitude > ball.Radius + x.need * 1.6f + 2f); float Rank(Item x) => (x.HomePos - ball.Flat).magnitude - (frost.Covers(x.HomePos) ? 200f : 0f); list.Sort((a, b) => Rank(b).CompareTo(Rank(a)));
+            int back = 0; foreach (var it in list) { if (back >= n) break; ball.Release(it); it.Return(); back++; } return back;
+        }
+
         public void SpawnImp(Vector3 p)
         {
             var g = Instantiate(Game.I.assets.imp, p, Quaternion.identity, contents);
@@ -109,8 +118,8 @@ namespace SnowVillage
             foreach (var it in Items)
             {
                 if (!it || it.Absorbed || !it.canToss || !it.gameObject.activeInHierarchy || it.need > 50f) continue;
-                if (it.Locked && (!it.support || it.support.need * Item.CatchBonus > ball.Radius * 1.05f || !it.support.rooted)) continue;
-                if (it.rooted && it.need * Item.CatchBonus > ball.Radius * 1.05f) continue;
+                if (it.Locked && (!it.support || !it.support.Lifts(ball.Radius) || !it.support.rooted)) continue;
+                if (it.rooted && !it.Lifts(ball.Radius)) continue;
                 var v = Random.insideUnitSphere * 2.5f + dir * Random.Range(4f, 7f) + Vector3.up * Random.Range(9f, 13f) * (it.rooted ? .85f : 1f);
                 if (it.support) v = -Flat(it.support.transform.position).normalized * 7f + Vector3.up * 5f;
                 it.Toss(v);

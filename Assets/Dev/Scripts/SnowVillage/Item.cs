@@ -30,6 +30,8 @@ namespace SnowVillage
         bool thrown;
         public bool Airborne => body != null && (flyTime < .5f || transform.position.y > landY + .45f);
         public bool CanGrab => !Absorbed && !Locked && noGrab <= 0f && col && col.enabled;
+        /// <summary>크게 흔들 때 이 크기의 눈덩이가 뽑아 올릴 수 있는가. 건물은 훨씬 커져야 들린다.</summary>
+        public bool Lifts(float radius) => need * (kind == "건물" ? .8f : CatchBonus) <= radius * 1.05f;
         public float NeedNow => Airborne && fragment < 0 ? need * CatchBonus : need;
         public Vector3 HomePos { get; private set; }
         public Quaternion HomeRot { get; private set; }
@@ -72,6 +74,11 @@ namespace SnowVillage
             if (body) { Destroy(body); body = null; }
         }
 
+        /// <summary>눈덩이에서 빠져나와 처음 자리에 다시 선다.</summary>
+        public void Return()
+        {
+            Absorbed = false; gameObject.SetActive(true); transform.SetParent(map.contents, true); transform.SetPositionAndRotation(HomePos, HomeRot); transform.localScale = HomeScale * .1f; col.enabled = true; noGrab = 0f; Game.I.Burst(HomePos + Vector3.up, 24, false); GrowIn();
+        }
         /// <summary>눈덩이에서 떨어져 나온다. 다시 주울 수 있다.</summary>
         public void Drop(Vector3 velocity)
         {

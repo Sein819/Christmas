@@ -7,10 +7,10 @@ namespace SnowVillage
     public class Imp : MonoBehaviour
     {
         public float speed = 5.2f; public Transform body;
-        [Tooltip("눈덩이 반지름이 요정 크기의 이 배수를 넘으면 돌진 없이 밟아서 깬다")] public float stompRatio = 1.6f;
+        [Tooltip("눈덩이 반지름이 이만큼 커지면 돌진 없이 밟아서 깬다. 2.5 = 500cm")] public float stompRadius = 2.5f;
         StageMap map; Snowball ball; Item item; float stun, wait = 1f, size = 1f, phase;
 
-        public bool Stompable => ball.Radius >= size * stompRatio;
+        public bool Stompable => ball.Radius >= stompRadius;
         public void Begin(StageMap m, Snowball b)
         {
             map = m; ball = b; item = GetComponent<Item>(); phase = Random.value * 6f;

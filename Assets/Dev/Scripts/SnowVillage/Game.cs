@@ -28,8 +28,8 @@ namespace SnowVillage
         [Tooltip("이만큼 누르고 있으면 대흔들기가 된다(초)")] public float bigHold = .45f;
         public float tapCost = .3f, maxEnergy = 3f, idleEnergy = .03f, comboTime = 2.6f;
         [Header("연속 낚아채기")]
-        [Tooltip("1연속마다 늘어나는 성장 배율")] public float comboStep = .3f;
-        [Tooltip("배율이 더 늘지 않는 연속 수")] public int comboMax = 15;
+        [Tooltip("1연속마다 늘어나는 성장 배율")] public float comboStep = .1f;
+        [Tooltip("배율이 더 늘지 않는 연속 수")] public int comboMax = 20;
 
         public Phase Phase { get; private set; } = Phase.Title;
         public bool Paused { get; private set; }
@@ -47,7 +47,7 @@ namespace SnowVillage
         public int Lost => lost;
         public float Charge { get; private set; }
         public bool Charging => charging && Charge > .18f;
-        /// <summary>연속 낚아채기의 성장 배율. 1연속마다 +30%, 15연속에서 최대 5.5배.</summary>
+        /// <summary>연속 낚아채기의 성장 배율. 1연속마다 +10%, 20연속에서 최대 3배.</summary>
         public float ComboBoost => 1f + Mathf.Min(Combo, comboMax) * comboStep;
         public Boss Boss { get; private set; }
         public Vector3 CameraForward => Quaternion.Euler(0, yaw, 0) * Vector3.forward;
@@ -210,6 +210,13 @@ namespace SnowVillage
             var mp = Map.fragments[i].transform.position; mp.y = 0; Map.frost.Push(Mathf.Max(6f, mp.magnitude + 9f - Map.frost.Radius));
             yield return story.Wake(i, Loc.F("등불의 불씨가 {0}에게 날아가요.", Loc.T(Map.info.memories[i])), () => Map.Wake(i)); RefreshGoal();
         }
+        /// <summary>소원에 필요한 것을 이미 다 삼켜 버렸으면, 품고 있던 것이 제자리로 돌아가 다시 선다.</summary>
+        void Restock()
+        {
+            var w = Map.info.wishes[wish]; if (w.kind != WishKind.Collect) return; int lack = w.count - wishCount - Map.Stock(w.item); if (lack <= 0) return;
+            int back = Map.Regrow(w.item, lack); if (back > 0) { hud.Float("삼켰던 것이 제자리로 돌아갔어요!", ball.Pos + Vector3.up * (ball.Radius + 2.5f), Palette.Gold, 42); Sfx.Play("sting", 1.3f, .4f); return; }
+            foreach (var set in new[] { assets.gifts, assets.candies }) { var fit = System.Array.FindAll(set, x => x.GetComponent<Item>().kind == w.item); if (fit.Length == 0) continue; for (int i = 0; i < Mathf.Min(lack, 4); i++) Rain(fit, 5f, 14f); return; }
+        }
         public void OnImpBroken() => Count(WishKind.Imps, null, 1);
         public void OnIceCrossed() => Count(WishKind.Cross, null, 1);
         public bool WishFor(WishKind k) => wishing && Phase == Phase.Collect && Map.info.wishes[wish].kind == k;
@@ -355,7 +362,7 @@ namespace SnowVillage
         {
             if (!WorldLive) return;
             lost++; snowBurst.transform.position = ball.Pos; snowBurst.Emit(200); BreakCombo(); Sfx.Play("gameover", 1.3f, .5f); fx.Hurt.PlayFeedbacks(); string cost; Vector3 p;
-            if (Room) { Room.Melted(); p = ball.Pos; cost = "해가 조금 더 떠올랐어요"; }
+            if (Room) { Room.Restart(); p = ball.Pos; cost = "처음 자리에서 다시 굴러가요"; }
             else
             {
                 ball.Spill(99, true); float r = Phase == Phase.Boss ? safeRadius : Mathf.Max(.6f, .5f + banked * .15f); p = Quaternion.Euler(0, Random.value * 360f, 0) * Vector3.forward * 7f;
@@ -459,7 +466,7 @@ namespace SnowVillage
             else if (w.kind == WishKind.Cross) { foreach (var t in Map.GetComponentsInChildren<ThinIce>()) if (!t.Crossed) Try(t.transform.position); }
             p = found; return best < float.MaxValue;
         }
-        Vector3 found;
+        Vector3 found; float stockWait;
 
         void SetPaused(bool on)
         {
@@ -501,6 +508,7 @@ namespace SnowVillage
                 Map.Tick(dt); if (!WorldLive) return;
                 TryBank();
                 if (Phase == Phase.Boss && Boss) { hud.SetBoss(Map.info.bossName, Boss.Hp, Boss.MaxHp); if ((supply -= dt) < 0f) { supply = 6f; if (Loose(false) < 240) { if (Boss is StoveBoss) FromTree(5, 4, 4f, 12f); else if (!(Boss is FishBoss)) FromTree(4, 1, 4f, 14f); } } }
+                if (wishing && Phase == Phase.Collect && (stockWait -= dt) < 0f) { stockWait = 1.5f; Restock(); }
                 if (Phase == Phase.Collect && (supply -= dt) < 0f) { supply = 5f; if (Loose(true) < 24) FromTree(5, 2, 4f, 12f); }   // 가까이에 품을 것이 모자라면 트리가 나눠 준다
                 if ((sparkWait -= dt) < 0f)
                 {   // 지금 낚아챌 수 있는 것에 금빛이 돈다

@@ -21,7 +21,7 @@ namespace SnowVillage.EditorTools
         public static void Build()
         {
             P.Clear(); ResetBead(); MeshLibrary("VillageMeshes");
-            BuildHouses(); BuildNature(); BuildSmall(); BuildPeople(); BuildGimmicks(); BuildMemories(); BuildEnemies(); BuildPlow(); BuildFish(); BuildStoveKing();
+            BuildHouses(); BuildNature(); BuildSmall(); BuildPeople(); BuildKeeper(); BuildGimmicks(); BuildMemories(); BuildEnemies(); BuildPlow(); BuildFish(); BuildStoveKing();
         }
 
         // ---------- 건물 ----------
@@ -50,7 +50,7 @@ namespace SnowVillage.EditorTools
             Kit.Mesh(name + "_Mesh", t, s, Village); var house = g.AddComponent<House>(); house.lit = Kit.Mesh(name + "_Lit", t, on, Village, default, false); house.unlit = Kit.Mesh(name + "_Unlit", t, off, Village, default, false);
             house.windowLight = Lamp(t, V(0, 1.8f, d * .5f + 1.9f), Warm, 11, 15); house.windowLight.enabled = false; house.lit.SetActive(false);
             var sm = Particles(t, "Smoke", PSmoke, .75f, 4.5f, 1.2f, -.03f, 40); Shape(sm, ParticleSystemShapeType.Cone, .1f, Vector3.one, V(-90, 0, 0)); sm.transform.localPosition = V(w * .28f, h + roof * 1.35f, -d * .2f); var em = sm.emission; em.rateOverTime = 2.4f; house.smoke = sm;
-            MakeItem(g, need, V(0, h * .5f + .4f, 0), V(w + .2f, h + .8f, d + .2f), "우리 집이 굴러간다!", true); P[name] = Prefab(g, "Buildings");
+            MakeItem(g, need, V(0, h * .5f + .4f, 0), V(w + .2f, h + .8f, d + .2f), "우리 집이 굴러간다!", true).kind = "건물"; P[name] = Prefab(g, "Buildings");
         }
         static void Win(Sculpt s, Sculpt on, Sculpt off, Vector3 p, float yaw, Sw trim, float k = 1f)
         {
@@ -62,8 +62,8 @@ namespace SnowVillage.EditorTools
         }
         static void BuildHouses()
         {
-            House("House_Cream", Sw.Cream, Sw.WoodDark, 4.8f, 3.4f, 4.2f, 2.5f, false, 3.1f, 1); House("House_Red", Sw.Red, Sw.Cream, 5.2f, 3.2f, 4.4f, 2.7f, false, 3.2f, 1); House("House_Blue", Sw.Blue, Sw.Cream, 4.6f, 3.6f, 4.8f, 2.4f, false, 3.1f, 1); House("House_Brick", Sw.Brick, Sw.Cream, 5f, 3.4f, 4.2f, 2.6f, false, 3.2f, 1);
-            House("Town_Teal", Sw.Teal, Sw.Cream, 4.6f, 5.8f, 4.4f, 2.6f, true, 3.9f, 2); House("Town_Plum", Sw.Plum, Sw.Cream, 4.8f, 6f, 4.4f, 2.4f, true, 3.9f, 2); House("Town_Brick", Sw.Brick, Sw.Cream, 5f, 5.6f, 4.6f, 2.8f, true, 3.9f, 2);
+            House("House_Cream", Sw.Cream, Sw.WoodDark, 4.8f, 3.4f, 4.2f, 2.5f, false, 2.6f, 1); House("House_Red", Sw.Red, Sw.Cream, 5.2f, 3.2f, 4.4f, 2.7f, false, 2.7f, 1); House("House_Blue", Sw.Blue, Sw.Cream, 4.6f, 3.6f, 4.8f, 2.4f, false, 2.6f, 1); House("House_Brick", Sw.Brick, Sw.Cream, 5f, 3.4f, 4.2f, 2.6f, false, 2.7f, 1);
+            House("Town_Teal", Sw.Teal, Sw.Cream, 4.6f, 5.8f, 4.4f, 2.6f, true, 3.3f, 2); House("Town_Plum", Sw.Plum, Sw.Cream, 4.8f, 6f, 4.4f, 2.4f, true, 3.3f, 2); House("Town_Brick", Sw.Brick, Sw.Cream, 5f, 5.6f, 4.6f, 2.8f, true, 3.3f, 2);
             Houses = new[] { P["House_Cream"], P["House_Red"], P["House_Blue"], P["House_Brick"], P["Town_Teal"], P["Town_Plum"], P["Town_Brick"] };
             // 교회
             var g = Go("Church"); var s = new Sculpt(); var on = new Sculpt(); var off = new Sculpt();
@@ -72,13 +72,13 @@ namespace SnowVillage.EditorTools
             s.Box(Sw.WoodDark, V(0, 1.3f, 5.22f), V(1.5f, 2.6f, .14f)).Cyl(Sw.WoodDark, V(0, 2.6f, 5.22f), .75f, .75f, .14f, V(90, 0, 0)).Ring(Sw.Green, V(0, 2.1f, 5.38f), .4f, .11f, V(90, 0, 0), 16).Ball(Sw.Red, V(0, 1.7f, 5.42f), .22f, 8);
             foreach (var x in new[] { on, off }) { var c = x == on ? Sw.GGold : Sw.Night; x.Cyl(c, V(0, 5.6f, 5.22f), .75f, .75f, .1f, V(90, 0, 0)); for (int i = 0; i < 3; i++) for (int k = -1; k <= 1; k += 2) x.Box(c, V(k * 2.82f, 2.5f, -3f + i * 2.3f), V(.1f, 2.2f, .9f)).Cyl(c, V(k * 2.82f, 3.6f, -3f + i * 2.3f), .45f, .45f, .1f, V(0, 0, 90)); }
             Kit.Mesh("Church_Mesh", g.transform, s, Village); var ho = g.AddComponent<House>(); ho.lit = Kit.Mesh("Church_Lit", g.transform, on, Village, default, false); ho.unlit = Kit.Mesh("Church_Unlit", g.transform, off, Village, default, false); ho.lit.SetActive(false); ho.windowLight = Lamp(g.transform, V(0, 3, 7.5f), Warm, 14, 20); ho.windowLight.enabled = false;
-            MakeItem(g, 4.6f, V(0, 4, .4f), V(6.2f, 8.5f, 9.4f), "뎅~ 뎅~", true); P["Church"] = Prefab(g, "Buildings");
+            MakeItem(g, 3.9f, V(0, 4, .4f), V(6.2f, 8.5f, 9.4f), "뎅~ 뎅~", true).kind = "건물"; P["Church"] = Prefab(g, "Buildings");
             // 시계탑
             g = Go("ClockTower"); s = new Sculpt(); on = new Sculpt(); off = new Sculpt();
             s.Box(Sw.Stone, V(0, .4f, 0), V(4.4f, .9f, 4.4f), default, .1f).Box(Sw.Brick, V(0, 6f, 0), V(3.2f, 11f, 3.2f), default, .1f).Box(Sw.Cream, V(0, 11.6f, 0), V(3.9f, 3.4f, 3.9f), default, .12f).Box(Sw.WoodDark, V(0, 13.4f, 0), V(4.4f, .3f, 4.4f)).Cone(Sw.Pine, V(0, 13.5f, 0), 3.1f, 4.4f, V(0, 45, 0), 4).Cone(Sw.Snow, V(0, 14.8f, 0), 2.2f, 3.1f, V(0, 45, 0), 4).Ball(Sw.Gold, V(0, 18f, 0), .5f);
             for (int i = 0; i < 4; i++) { s.Box(Sw.Stone, V(i < 2 ? -1.6f : 1.6f, 6, i % 2 == 0 ? -1.6f : 1.6f), V(.4f, 11, .4f)); var q = Quaternion.Euler(0, i * 90, 0); s.M = on.M = off.M = Matrix4x4.Rotate(q); s.Ring(Sw.Gold, V(0, 11.6f, 2f), 1.2f, .13f, V(90, 0, 0), 24).Box(Sw.Ink, V(0, 12f, 2.12f), V(.13f, .9f, .06f), default, .01f).Box(Sw.Ink, V(.3f, 11.6f, 2.12f), V(.66f, .13f, .06f), default, .01f); on.Cyl(Sw.GCream, V(0, 11.6f, 2f), 1.15f, 1.15f, .12f, V(90, 0, 0), 24); off.Cyl(Sw.Cream, V(0, 11.6f, 2f), 1.15f, 1.15f, .12f, V(90, 0, 0), 24); s.M = on.M = off.M = Matrix4x4.identity; }
             Kit.Mesh("Clock_Mesh", g.transform, s, Village); ho = g.AddComponent<House>(); ho.lit = Kit.Mesh("Clock_Lit", g.transform, on, Village, default, false); ho.unlit = Kit.Mesh("Clock_Unlit", g.transform, off, Village, default, false); ho.lit.SetActive(false); ho.windowLight = Lamp(g.transform, V(0, 11, 5), Warm, 14, 18); ho.windowLight.enabled = false;
-            MakeItem(g, 5f, V(0, 6.5f, 0), V(4f, 13f, 4f), "땡! 땡! 땡!", true); P["ClockTower"] = Prefab(g, "Buildings");
+            MakeItem(g, 4.3f, V(0, 6.5f, 0), V(4f, 13f, 4f), "땡! 땡! 땡!", true).kind = "건물"; P["ClockTower"] = Prefab(g, "Buildings");
         }
 
         // ---------- 나무, 거리 ----------
@@ -93,7 +93,7 @@ namespace SnowVillage.EditorTools
             }
             Pines = list.ToArray();
             var l = new Sculpt(); l.Cyl(Sw.Ink, V(0, .15f, 0), .32f, .22f, .3f, default, 10).Cyl(Sw.Ink, V(0, 1.6f, 0), .1f, .07f, 2.9f, default, 8).Ring(Sw.Gold, V(0, 2.3f, 0), .12f, .05f).Box(Sw.Ink, V(0, 3.02f, 0), V(.5f, .08f, .5f)).Box(Sw.GGold, V(0, 3.35f, 0), V(.4f, .56f, .4f), default, .04f).Cone(Sw.Ink, V(0, 3.62f, 0), .45f, .35f, V(0, 45, 0), 4).Ball(Sw.Snow, V(0, 3.78f, 0), V(.5f, .24f, .5f)).Ball(Sw.Red, V(0, 2.62f, .16f), .15f, 7).Ball(Sw.Red, V(.12f, 2.55f, .13f), .13f, 7).Ball(Sw.Green, V(0, 2.55f, .1f), V(.42f, .2f, .2f));
-            for (int k = 0; k < 2; k++) { var g = Go(k == 0 ? "StreetLamp" : "StreetLamp_NoLight"); Kit.Mesh("Lamp_Mesh" + k, g.transform, l, Village); if (k == 0) Lamp(g.transform, V(0, 3.2f, 0), Warm, 12, 13); MakeItem(g, 1.35f, V(0, 1.8f, 0), V(.45f, 3.6f, .45f), "깜빡!", true); P[g.name] = Prefab(g, "Props"); }
+            for (int k = 0; k < 2; k++) { var g = Go(k == 0 ? "StreetLamp" : "StreetLamp_NoLight"); Kit.Mesh("Lamp_Mesh" + k, g.transform, l, Village); if (k == 0) Lamp(g.transform, V(0, 3.2f, 0), Warm, 12, 13); MakeItem(g, 1.35f, V(0, 1.8f, 0), V(.45f, 3.6f, .45f), "깜빡!", true).kind = "가로등"; P[g.name] = Prefab(g, "Props"); }
             var b = new Sculpt(); foreach (float x in new[] { -.8f, .8f }) b.Box(Sw.Ink, V(x, .24f, 0), V(.1f, .48f, .6f)).Box(Sw.Ink, V(x, .78f, -.3f), V(.1f, .7f, .1f), V(-10, 0, 0)); for (int i = 0; i < 3; i++) b.Box(Sw.Wood, V(0, .5f, -.2f + i * .2f), V(1.9f, .08f, .17f)); for (int i = 0; i < 2; i++) b.Box(Sw.Wood, V(0, .78f + i * .22f, -.3f - i * .04f), V(1.9f, .17f, .07f), V(-10, 0, 0)); b.Ball(Sw.Snow, V(.1f, .56f, 0), V(1.5f, .2f, .5f));
             Prop("Bench", b, .95f, V(0, .5f, 0), V(1.9f, 1f, .75f), "삐걱", true);
             var f = new Sculpt(); for (int i = 0; i < 5; i++) f.Box(Sw.Cream, V(-1f + i * .5f, .42f, 0), V(.2f, .85f, .08f)).Cone(Sw.Snow, V(-1f + i * .5f, .82f, 0), .17f, .2f, V(0, 45, 0), 4); f.Box(Sw.Cream, V(0, .3f, -.06f), V(2.4f, .1f, .06f)).Box(Sw.Cream, V(0, .62f, -.06f), V(2.4f, .1f, .06f)); Prop("Fence", f, .7f, V(0, .45f, 0), V(2.4f, .9f, .25f), "", true);
@@ -139,6 +139,15 @@ namespace SnowVillage.EditorTools
             People = l.ToArray();
         }
 
+        /// <summary>소원을 부탁하는 등불지기. 흰 수염에 초록 외투를 입고 등불을 들었다.</summary>
+        static void BuildKeeper()
+        {
+            var g = Go("LampKeeper"); var s = PersonBody(Sw.Pine, Sw.WoodDark, Sw.Gold, false).Ball(Sw.Snow, V(0, 1.06f, .2f), V(.36f, .34f, .16f), default, 12).Ball(Sw.Snow, V(0, .9f, .2f), V(.22f, .26f, .12f), default, 10).Ball(Sw.Snow, V(-.09f, 1.17f, .25f), V(.16f, .06f, .06f), V(0, 0, 14), 8).Ball(Sw.Snow, V(.09f, 1.17f, .25f), V(.16f, .06f, .06f), V(0, 0, -14), 8);
+            s.Tube(Sw.WoodDark, new[] { V(.5f, .05f, .2f), V(.5f, 1.9f, .2f), V(.5f, 2.02f, .34f), V(.5f, 1.96f, .5f) }, .035f, 6).Box(Sw.WoodDark, V(.5f, 1.86f, .5f), V(.24f, .05f, .24f)).Box(Sw.WoodDark, V(.5f, 1.5f, .5f), V(.24f, .05f, .24f)); foreach (float x in new[] { -.1f, .1f }) foreach (float z in new[] { -.1f, .1f }) s.Box(Sw.WoodDark, V(.5f + x, 1.68f, .5f + z), V(.03f, .34f, .03f), default, .005f); s.Ball(Sw.GGold, V(.5f, 1.66f, .5f), V(.16f, .24f, .16f), default, 10);
+            Kit.Mesh("LampKeeper_Mesh", g.transform, s, Village); Lamp(g.transform, V(.5f, 1.7f, .9f), Warm, 9, 12); var c = g.AddComponent<CapsuleCollider>(); c.radius = .4f; c.height = 1.7f; c.center = V(0, .85f, 0); P["LampKeeper"] = Prefab(g, "Characters");
+            g = Go("IceShell"); var ice = new Sculpt().Ball(Sw.Ice, Vector3.zero, V(1.75f, 1.8f, 1.75f), V(12, 30, 8), 7); for (int i = 0; i < 7; i++) { float a = i * .9f; ice.Cone(Sw.Ice, V(Mathf.Cos(a) * .55f, -.62f, Mathf.Sin(a) * .55f), .26f, .75f + i % 3 * .2f, V(Mathf.Sin(a) * 38, 0, -Mathf.Cos(a) * 38), 5); } Kit.Mesh("IceShell_Mesh", g.transform, ice, IceCube, default, false); P["IceShell"] = Prefab(g, "Memories");
+        }
+
         // ---------- 기억 조각 ----------
         static Item Memory(string name, Sculpt s, float need, bool halo = true)
         {
@@ -155,7 +164,7 @@ namespace SnowVillage.EditorTools
             Memory("Memory_Scarf", new Sculpt().Ring(Sw.Blue, V(0, .62f, 0), .3f, .13f, V(12, 0, 0), 18).Box(Sw.Blue, V(.12f, .3f, .32f), V(.24f, .6f, .1f), V(-8, 0, 8)).Box(Sw.Cream, V(.13f, .22f, .35f), V(.26f, .08f, .11f), V(-8, 0, 8)).Box(Sw.Cream, V(.12f, .4f, .33f), V(.26f, .08f, .11f), V(-8, 0, 8)), 1.15f);
             Memory("Memory_Envelope", new Sculpt().Box(Sw.Cream, V(0, .55f, 0), V(.95f, .62f, .1f)).Box(Sw.WoodDark, V(-.2f, .67f, .06f), V(.58f, .03f, .02f), V(0, 0, -34), .005f).Box(Sw.WoodDark, V(.2f, .67f, .06f), V(.58f, .03f, .02f), V(0, 0, 34), .005f).Cyl(Sw.Red, V(0, .52f, .07f), .12f, .12f, .05f, V(90, 0, 0)), .95f);
             Memory("Memory_Ticket", new Sculpt().Box(Sw.Pink, V(0, .55f, 0), V(1f, .5f, .07f), V(0, 0, 12)).Box(Sw.WoodDark, V(.08f, .62f, .04f), V(.55f, .05f, .03f), V(0, 0, 12), .01f).Box(Sw.WoodDark, V(.1f, .5f, .04f), V(.4f, .05f, .03f), V(0, 0, 12), .01f).Box(Sw.Cream, V(-.33f, .47f, .04f), V(.05f, .46f, .02f), V(0, 0, 12), .01f), 1.1f);
-            Memory("Memory_Photo", new Sculpt().Box(Sw.Cream, V(0, .55f, 0), V(.72f, .9f, .06f), V(0, 0, -8)).Box(Sw.Ice, V(.01f, .62f, .035f), V(.56f, .56f, .02f), V(0, 0, -8), .01f).Ball(Sw.Skin, V(0, .64f, .05f), V(.2f, .2f, .04f)).Ball(Sw.Red, V(-.02f, .45f, .05f), V(.32f, .22f, .04f)), 1.2f);
+            Memory("Memory_Photo", new Sculpt().Box(Sw.Cream, V(0, .55f, 0), V(.72f, .9f, .06f), V(0, 0, -8)).Box(Sw.Ice, V(.01f, .62f, .035f), V(.56f, .56f, .02f), V(0, 0, -8), .01f).Box(Sw.Snow, V(-.03f, .4f, .045f), V(.54f, .12f, .02f), V(0, 0, -8), .01f).Tube(Sw.WoodDark, new[] { V(-.24f, .5f, .06f), V(-.06f, .62f, .06f), V(-.04f, .74f, .06f) }, .025f, 5).Ball(Sw.Red, V(.09f, .69f, .06f), V(.2f, .24f, .05f)).Ball(Sw.Red, V(-.01f, .66f, .06f), V(.1f, .1f, .05f)).Box(Sw.Cream, V(.1f, .56f, .06f), V(.18f, .06f, .05f), V(0, 0, -8), .01f), 1.2f);
         }
 
         // ---------- 장치 ----------
@@ -230,7 +239,11 @@ namespace SnowVillage.EditorTools
         {
             var b = BossRoot<FishBoss>("Boss_LakeFish", out var t); var s = new Sculpt().Ball(Sw.Blue, V(0, 0, 0), V(1.35f, 1.6f, 2.7f), default, 22).Ball(Sw.Cream, V(0, -.22f, .1f), V(1.2f, 1.25f, 2.35f), default, 18).Cone(Sw.Orange, V(0, .55f, .1f), .42f, 1.05f, V(-32, 0, 0), 4).Cone(Sw.Orange, V(0, .6f, -.5f), .28f, .7f, V(-46, 0, 0), 4).Cyl(Sw.Pink, V(0, -.1f, 1.3f), .34f, .3f, .2f, V(90, 0, 0), 14).Cyl(Sw.Ink, V(0, -.1f, 1.38f), .22f, .22f, .1f, V(90, 0, 0), 12); foreach (float x in new[] { -1f, 1f }) { s.Ball(Sw.Snow, V(x * .5f, .3f, .85f), .42f, 12).Ball(Sw.Ink, V(x * .62f, .32f, .95f), .22f, 10).Box(Sw.Ink, V(x * .54f, .6f, .9f), V(.36f, .08f, .1f), V(0, 0, x * -24)).Cone(Sw.Orange, V(x * .55f, -.2f, .2f), .32f, .85f, V(-40, 0, x * -78), 4); for (int i = 0; i < 6; i++) s.Ball(Sw.Teal, V(x * .62f, .1f - (i % 2) * .3f, .2f - i * .22f), V(.1f, .26f, .26f), default, 7); } for (int i = 0; i < 4; i++) s.Cone(Sw.Ice, V(0, .74f - i * .07f, .7f - i * .42f), .13f, .42f, V(-20, 0, 0), 5); Kit.Mesh("Fish_Mesh", t, s, Village);
             var ta = Go("Tail", t, V(0, 0, -1.2f)); b.tail = ta.transform; Kit.Mesh("Fish_Tail", ta.transform, new Sculpt().Cone(Sw.Orange, V(0, 0, .1f), .3f, 1.15f, V(-138, 0, 0), 4).Cone(Sw.Orange, V(0, 0, .1f), .3f, 1.15f, V(-42, 0, 0), 4), Village);
-            var disc = Kit.Save(new Sculpt().Disc(Sw.Snow, Vector3.zero, .5f, 40), "UnitDisc"); b.shadow = Kit.Mesh("Shadow", b.transform, disc, Shadow, V(0, .07f, 0), false).transform; b.warning = Kit.Mesh("Warning", b.transform, disc, Warning, V(0, .08f, 0), false).transform; P["Boss2"] = Prefab(b.gameObject, "Bosses");
+            var disc = Kit.Save(new Sculpt().Disc(Sw.Snow, Vector3.zero, .5f, 40), "UnitDisc"); b.shadow = Kit.Mesh("Shadow", b.transform, disc, Shadow, V(0, .07f, 0), false).transform; b.warning = Kit.Mesh("Warning", b.transform, disc, Warning, V(0, .08f, 0), false).transform;
+            var wg = Go("IceWave"); var iw = wg.AddComponent<IceWave>(); var spike = Kit.Save(new Sculpt().Cone(Sw.Ice, V(0, -.1f, 0), .62f, 2.1f, default, 5).Cone(Sw.GBlue, V(.5f, -.1f, .1f), .4f, 1.35f, V(0, 0, -14), 5).Cone(Sw.Snow, V(-.5f, -.1f, .05f), .42f, 1.1f, V(0, 0, 14), 5), "WaveSpike"); iw.spikes = new Transform[40]; for (int i = 0; i < 40; i++) iw.spikes[i] = Kit.Mesh("Spike_" + i, wg.transform, spike, Village).transform; P["IceWave"] = Prefab(wg, "Bosses"); b.wave = P["IceWave"].GetComponent<IceWave>(); 
+            // 숨구멍: 뚫린 물과, 막았을 때 덮는 눈
+            var hg = Go("IceHole"); var ih = hg.AddComponent<IceHole>(); var wa = new Sculpt().Disc(Sw.Night, V(0, .07f, 0), 2.5f, 28); for (int i = 0; i < 16; i++) { float a = i * Mathf.PI / 8, k = .7f + (i * 7 % 5) * .12f; wa.Box(i % 3 == 0 ? Sw.Snow : Sw.Ice, V(Mathf.Cos(a) * 2.6f, .12f, Mathf.Sin(a) * 2.6f), V(1f * k, .34f * k, .8f * k), V(8 - i % 3 * 9, -a * Mathf.Rad2Deg + 90, 10), .06f); } for (int i = 0; i < 3; i++) wa.Box(Sw.Ice, V(Mathf.Cos(i * 2.2f) * 1.2f, .09f, Mathf.Sin(i * 2.2f) * 1.2f), V(.7f, .1f, .5f), V(4, i * 50, 5)); wa.Ring(Sw.GBlue, V(0, .1f, 0), 2.32f, .05f, default, 28);
+            ih.water = Kit.Mesh("Hole_Water", hg.transform, wa, Village, default, false); ih.cap = Go("Cap", hg.transform).transform; Kit.Mesh("Hole_Cap", ih.cap, new Sculpt().Ball(Sw.Snow, V(0, .05f, 0), V(5.6f, 1.1f, 5.6f), default, 20).Ball(Sw.Snow, V(1.2f, .25f, .5f), V(2.6f, .9f, 2.4f)).Ball(Sw.SnowShade, V(-1.1f, .22f, -.7f), V(2.4f, .8f, 2.2f)), Village); ih.cap.gameObject.SetActive(false); P["IceHole"] = Prefab(hg, "Bosses"); b.hole = P["IceHole"].GetComponent<IceHole>(); P["Boss2"] = Prefab(b.gameObject, "Bosses");
         }
         static void BuildStoveKing()
         {
@@ -238,6 +251,7 @@ namespace SnowVillage.EditorTools
             s.Box(Sw.Gold, V(0, .92f, .9f), V(1.15f, .72f, .14f), default, .05f); foreach (float x in new[] { -1f, 1f }) s.Ball(Sw.Cream, V(x * .3f, 1.36f, .95f), V(.62f, .22f, .2f), V(0, 0, x * -16)).Cyl(Sw.Ink, V(x * 1.05f, 1.4f, .1f), .13f, .11f, .7f, V(-30, 0, x * 48), 10).Ball(Sw.Red, V(x * 1.32f, 1.14f, .3f), .36f, 10); s.Ball(Sw.Red, V(0, 1.55f, .95f), .24f, 9); Kit.Mesh("StoveKing_Mesh", t, s, Village);
             b.fire = Go("Fire", t); var f = new Sculpt().Box(Sw.GOrange, V(0, .92f, .96f), V(.9f, .5f, .08f)); for (int i = 0; i < 5; i++) f.Box(Sw.Ink, V(-.36f + i * .18f, .92f, 1.01f), V(.05f, .5f, .05f)); foreach (float x in new[] { -.3f, .3f }) f.Ball(Sw.GGold, V(x, 1.8f, .82f), V(.32f, .3f, .14f)).Ball(Sw.GRed, V(x, 1.79f, .89f), .13f, 7).Box(Sw.Ink, V(x, 2f, .86f), V(.42f, .09f, .1f), V(0, 0, x > 0 ? 22 : -22)); for (int i = 0; i < 5; i++) f.Cone(i % 2 == 0 ? Sw.GOrange : Sw.GGold, V(Mathf.Cos(i * 1.26f) * .22f, 2.4f, Mathf.Sin(i * 1.26f) * .22f), .24f, 1f + (i % 3) * .25f, default, 7); Kit.Mesh("StoveKing_Fire", b.fire.transform, f, Village, default, false); Lamp(b.fire.transform, V(0, 2.6f, 1f), new Color(1f, .5f, .2f), 16, 30);
             var ash = new Sculpt().Box(Sw.Ink, V(0, .92f, .96f), V(.9f, .5f, .08f)).Ball(Sw.Snow, V(0, 2.62f, 0), V(1.3f, .6f, 1.3f)).Ball(Sw.Snow, V(.3f, 1.05f, 1.02f), V(.6f, .3f, .2f)); foreach (float x in new[] { -.3f, .3f }) ash.Box(Sw.Cream, V(x, 1.8f, .88f), V(.3f, .06f, .06f), V(0, 0, 45)).Box(Sw.Cream, V(x, 1.8f, .88f), V(.3f, .06f, .06f), V(0, 0, -45)); b.ash = Kit.Mesh("StoveKing_Ash", t, ash, Village, default, false); b.ash.SetActive(false);
+            b.mouth = Go("Mouth", t, V(0, .98f, 1f)).transform; Kit.Mesh("StoveKing_Mouth", b.mouth, new Sculpt().Ball(Sw.Night, Vector3.zero, V(1.3f, 1.1f, .3f), default, 18).Ring(Sw.GOrange, V(0, 0, .06f), .6f, .1f, V(90, 0, 0), 22).Ball(Sw.GRed, V(0, -.28f, .1f), V(.6f, .3f, .16f), default, 10).Box(Sw.Cream, V(-.2f, .42f, .13f), V(.18f, .16f, .06f)).Box(Sw.Cream, V(.2f, .42f, .13f), V(.18f, .16f, .06f)), Village, default, false); b.mouth.gameObject.SetActive(false);
             foreach (bool l in new[] { true, false }) { var ft = Kit.Mesh(l ? "Foot_L" : "Foot_R", t, new Sculpt().Box(Sw.Gold, V(0, 0, .12f), V(.44f, .28f, .7f), default, .1f), Village, V(l ? -.4f : .4f, .12f, 0)); if (l) b.footL = ft.transform; else b.footR = ft.transform; }
             b.heat = Kit.Mesh("Heat", b.transform, new Sculpt().Disc(Sw.Snow, Vector3.zero, .5f, 48), Heat, V(0, .07f, 0), false).transform; b.steam = Particles(t, "Steam", PSnow, .5f, 1.6f, 4f, -.1f, 80); b.steam.transform.localPosition = V(0, 2.4f, 0); Shape(b.steam, ParticleSystemShapeType.Cone, .5f, Vector3.one, V(-90, 0, 0)); var m = b.steam.main; m.loop = false; m.duration = .5f; var em = b.steam.emission; em.rateOverTime = 70; b.hitSize = 1.05f; P["Boss3"] = Prefab(b.gameObject, "Bosses");
         }

@@ -14,6 +14,10 @@ namespace SnowVillage
         [Range(0, 1), Tooltip("보스전의 불길함")] public float Dread;
         public Volume volume; public Light sun; public Camera cam; public Material skyMaterial;
         public ParticleSystem snowfall, glitter, swirl;
+        /// <summary>할머니의 방에서 아침 해를 더 세게.</summary>
+        [System.NonSerialized] public float SunPower = 1f;
+        Quaternion moon;
+        public void Moonlight() { SunPower = 1f; sun.transform.rotation = moon; }
 
         float warm, dread, flash, storm, cold; bool title = true;
         ColorAdjustments color; WhiteBalance white; SplitToning split; DepthOfField dof; FilmGrain grain;
@@ -23,7 +27,7 @@ namespace SnowVillage
         {
             var p = volume.profile;
             p.TryGet(out color); p.TryGet(out white); p.TryGet(out split); p.TryGet(out dof); p.TryGet(out grain);
-            sky = new Material(skyMaterial); RenderSettings.skybox = sky;
+            moon = sun.transform.rotation; sky = new Material(skyMaterial); RenderSettings.skybox = sky;
         }
         public void SetStage(StageInfo s, Transform ball, bool isTitle)
         {
@@ -61,7 +65,7 @@ namespace SnowVillage
             RenderSettings.fogColor = Color.Lerp(horizon, stage.ambient, thick * .4f); RenderSettings.fogStartDistance = Mathf.Lerp(24, 46, warm) * (1 - thick * .7f); RenderSettings.fogEndDistance = Mathf.Lerp(190, 320, warm) * (1 - thick * .5f);
             var amb = Color.Lerp(stage.ambient, stage.ambient + new Color(.1f, .05f, 0), warm);
             RenderSettings.ambientSkyColor = amb; RenderSettings.ambientEquatorColor = amb * .72f; RenderSettings.ambientGroundColor = Color.Lerp(amb, Palette.Wood, .5f) * .55f;
-            sun.intensity = Mathf.Lerp(.8f, 1.15f, warm);
+            sun.intensity = Mathf.Lerp(.8f, 1.15f, warm) * SunPower;
             var em = snowfall.emission; em.rateOverTime = title ? 60f : 150f + storm * 500f;
             if (player && !title) glitter.transform.position = new Vector3(player.position.x, .06f, player.position.z);
         }

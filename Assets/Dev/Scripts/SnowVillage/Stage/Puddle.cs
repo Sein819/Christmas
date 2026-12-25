@@ -10,7 +10,7 @@ namespace SnowVillage
         {
             t += Time.deltaTime; float k = Mathf.Min(1f, t * 5f) * Mathf.Clamp01((life - t) * 2f); transform.localScale = Vector3.one * k;
             var b = Game.I.Ball; var d = b.Pos - transform.position; d.y = 0;
-            if (Game.I.WorldLive && k > .5f && b.Grounded && d.magnitude < size + b.Radius * .3f) { b.Melt(.3f, Time.deltaTime); Game.I.Hud.Warn("불을 밟았어요!"); }
+            if (Game.I.WorldLive && k > .5f && b.Grounded && d.magnitude < size + b.Radius * .3f) { b.Melt(.2f, Time.deltaTime); Game.I.Hud.Warn("불을 밟았어요!"); }
             if (t > life) Destroy(gameObject);
         }
         public void PutOut() => t = Mathf.Max(t, life - .3f);

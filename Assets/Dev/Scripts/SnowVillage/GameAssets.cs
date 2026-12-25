@@ -12,6 +12,9 @@ namespace SnowVillage
         public GameObject imp;
         public GameObject projectile;
         public GameObject puddle;
+        [Header("컷신과 기억")]
+        public GameObject snowman;
+        [Tooltip("아직 녹지 않은 기억을 감싸는 얼음")] public GameObject iceShell;
         [Header("영어 번역표 (ko, en)")]
         public TextAsset texts;
         [Header("소리")]

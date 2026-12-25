@@ -13,7 +13,10 @@ namespace SnowVillage
         [Header("제목")]
         public GameObject title; public Text titleYear, titleName; public Image[] titleStars; public GameObject titleLock; public Button titlePrev, titleNext, titleStart; public Text titleStartText;
         [Header("플레이")]
-        public GameObject play; public Text goal, size, warn, combo, arrowDist, bossName, shakeHint; public Image[] slots, slotIcons, carrots, bells; public RectTransform goalPanel, arrow, gauge, frostFill, comboRoot, comboBar; public Image gaugeFill, gaugeGlow, coldOverlay; public GameObject bossRoot, frostRoot;
+        public GameObject play; public Text goal, size, warn, combo, arrowDist, bossName, shakeHint; public Image[] slots, slotIcons, bells; public RectTransform goalPanel, arrow, gauge, frostFill, comboRoot, comboBar; public Image gaugeFill, gaugeGlow, coldOverlay; public GameObject bossRoot, frostRoot;
+        public Text goalHow, whisper, spaceWhat;
+        [Header("컷신")]
+        public RectTransform storyRoot, barTop, barBottom; public Text storyText, storyHint;
         [Header("알림")]
         public RectTransform banner; public Text bannerText; public Text floatTemplate;
         [Header("카드")]
@@ -23,7 +26,7 @@ namespace SnowVillage
         [Header("선물 고르기")]
         public RectTransform perkRoot; public Button[] perkButtons; public Image[] perkIcons; public Text[] perkNames, perkTexts; public Sprite[] perkSprites;
         [Header("그림")]
-        public Sprite medalOn, medalOff, carrotOn, carrotOff, starOn, starOff, bellOn, bellOff; public Image fade;
+        public Sprite medalOn, medalOff, starOn, starOff, bellOn, bellOff; public Image fade;
 
         readonly List<Pop> pops = new List<Pop>();
         readonly MMSpringFloat cardSpring = new MMSpringFloat { Damping = .55f, Frequency = 3.2f }, sizeSpring = new MMSpringFloat { Damping = .4f, Frequency = 5f }, comboSpring = new MMSpringFloat { Damping = .35f, Frequency = 6f }, gaugeSpring = new MMSpringFloat { Damping = .3f, Frequency = 5f };
@@ -37,7 +40,7 @@ namespace SnowVillage
         public void Begin()
         {
             foreach (var t in GetComponentsInChildren<Text>(true)) if (Loc.Has(t.text)) labels.Add((t, t.text));
-            settings.gameObject.SetActive(false); titleSettings.onClick.AddListener(() => ShowSettings(true)); cardSettings.onClick.AddListener(() => ShowSettings(true)); settingsClose.onClick.AddListener(() => ShowSettings(false));
+            storyRoot.gameObject.SetActive(false); settings.gameObject.SetActive(false); titleSettings.onClick.AddListener(() => ShowSettings(true)); cardSettings.onClick.AddListener(() => ShowSettings(true)); settingsClose.onClick.AddListener(() => ShowSettings(false));
             langKo.onClick.AddListener(() => Language(false)); langEn.onClick.AddListener(() => Language(true));
             musicSlider.SetValueWithoutNotify(Sfx.MusicLevel); sfxSlider.SetValueWithoutNotify(Sfx.SfxLevel);
             musicSlider.onValueChanged.AddListener(v => { Sfx.SetMusicLevel(v); Levels(); }); sfxSlider.onValueChanged.AddListener(v => { Sfx.SetSfxLevel(v); Levels(); if (Time.unscaledTime > nextTest) { nextTest = Time.unscaledTime + .15f; Sfx.Play("pop"); } }); Levels();
@@ -60,6 +63,20 @@ namespace SnowVillage
         /// <summary>멈춤 카드에만 설정 단추를 보여 준다.</summary>
         public void CardSettings(bool on) => cardSettings.gameObject.SetActive(on);
 
+        // ---------- 컷신 ----------
+        bool storyOn; string line = ""; float typed; const float Bar = 128f;
+        public bool Typing => storyOn && typed < line.Length;
+        public void ShowStory(bool on) { storyOn = on; line = ""; typed = 0; storyText.text = ""; if (on) storyRoot.gameObject.SetActive(true); }
+        /// <summary>큰따옴표로 시작하는 말은 유리 너머의 목소리라 금빛으로 쓴다.</summary>
+        public void Say(string ko) { line = Loc.T(ko); typed = 0; storyText.color = ko.Length > 0 && ko[0] == '"' ? Palette.Gold : Palette.Cream; }
+        public void FinishLine() => typed = line.Length;
+        void StoryTick(float dt)
+        {
+            if (!storyRoot.gameObject.activeSelf) return; float h = Mathf.MoveTowards(barTop.sizeDelta.y, storyOn ? Bar : 0f, dt * 420f); barTop.sizeDelta = barBottom.sizeDelta = new Vector2(0, h);
+            if (!storyOn && h <= 0f) { storyRoot.gameObject.SetActive(false); return; }
+            typed = Mathf.Min(line.Length, typed + dt * (Loc.English ? 44f : 24f)); storyText.text = line.Substring(0, Mathf.FloorToInt(typed)); var c = storyHint.color; c.a = Mathf.MoveTowards(c.a, storyOn ? .6f : 0f, dt * 2f); storyHint.color = c;
+        }
+
         // ---------- 제목 ----------
         public void ShowTitle(bool on) => title.SetActive(on);
         public void SetTitle(string year, string name, int stars, bool locked, bool prev, bool next)
@@ -69,8 +86,12 @@ namespace SnowVillage
         }
 
         // ---------- 플레이 ----------
-        public void ShowPlay(bool on) { play.SetActive(on); if (!on) { banner.gameObject.SetActive(false); SetCold(false); } }
-        public void SetGoal(string s) { goal.text = Loc.T(s); goalPanel.gameObject.SetActive(!string.IsNullOrEmpty(s)); }
+        public void ShowPlay(bool on) { play.SetActive(on); if (!on) { whisperTime = 0; whisper.text = ""; } if (!on) { banner.gameObject.SetActive(false); SetCold(false); } }
+        public void SetGoal(string s, string how = null)
+        {
+            goal.text = Loc.T(s); goalPanel.gameObject.SetActive(!string.IsNullOrEmpty(s)); bool more = !string.IsNullOrEmpty(how); goalHow.text = more ? Loc.T(how) : "";
+            goalPanel.sizeDelta = new Vector2(goalPanel.sizeDelta.x, more ? 178f : 104f); goal.rectTransform.offsetMin = new Vector2(28, more ? 82 : 10);
+        }
         public void SetSlots(int[] state, Sprite[] icons)
         {
             for (int i = 0; i < 3; i++)
@@ -80,15 +101,20 @@ namespace SnowVillage
             }
         }
         public void HideSlots() { foreach (var s in slots) s.gameObject.SetActive(false); goalPanel.anchoredPosition = new Vector2(34, -34); }
-        public void SetCarrots(int n, int max) { for (int i = 0; i < carrots.Length; i++) { carrots[i].gameObject.SetActive(i < max); carrots[i].sprite = i < n ? carrotOn : carrotOff; } }
         public void SetEnergy(float v, float c, bool big) { energy = v; charge = c; canBig = big; if (Mathf.FloorToInt(v * 3f + .001f) > Mathf.FloorToInt(lastEnergy * 3f + .001f)) gaugeSpring.Bump(4f); lastEnergy = v; }
+        /// <summary>플레이 도중 들려오는 할머니의 목소리.</summary>
+        public void Whisper(string ko) { whisper.text = Loc.T(ko); whisperTime = 5.5f; Sfx.Play("sting", .5f, .25f, 0f); }
+        float whisperTime;
+        /// <summary>Space 키 옆에 적는 말.</summary>
+        public void SetSpace(string ko) => spaceWhat.text = Loc.T(ko);
+        public void ShowFrost(bool on) => frostRoot.SetActive(on);
         public void SetFrost(float v) { frostFill.anchorMax = new Vector2(Mathf.Clamp01(v), 1f); frostFill.offsetMax = Vector2.zero; }
         public void SetCold(bool on) => cold = on;
         public void SetCombo(int n, float left)
         {
             bool on = n > 1; if (comboRoot.gameObject.activeSelf != on) comboRoot.gameObject.SetActive(on);
             if (n > lastCombo) comboSpring.Bump(7f); lastCombo = n; if (!on) return;
-            combo.text = Loc.F("{0}연속", n); comboBar.anchorMax = new Vector2(Mathf.Clamp01(left), 1f); comboBar.offsetMax = Vector2.zero;
+            combo.text = Loc.F("{0}연속", n) + "  x" + Game.I.ComboBoost.ToString("0.0"); comboBar.anchorMax = new Vector2(Mathf.Clamp01(left), 1f); comboBar.offsetMax = Vector2.zero;
         }
         public void SetBoss(string name, int hp, int max)
         {
@@ -145,6 +171,7 @@ namespace SnowVillage
             var gm = Game.I; float dt = Mathf.Min(.05f, Time.unscaledDeltaTime); if (!gm || dt <= 0f) return;
             SetFade(Mathf.MoveTowards(fade.color.a, fadeTo, dt / .35f));
             if (SettingsOpen) { settingsSpring.UpdateSpringValue(dt); settings.GetChild(1).localScale = Vector3.one * settingsSpring.CurrentValue; }
+            StoryTick(dt);
             if (CardOpen) { cardSpring.UpdateSpringValue(dt); card.localScale = perkRoot.localScale = Vector3.one * cardSpring.CurrentValue; }
             for (int i = pops.Count - 1; i >= 0; i--)
             {
@@ -160,10 +187,11 @@ namespace SnowVillage
             shownSize = Mathf.Lerp(shownSize, gm.Ball.Radius, dt * 8f); size.text = Cm(shownSize); size.transform.localScale = Vector3.one * Mathf.Clamp(sizeSpring.CurrentValue, .8f, 1.4f);
             comboRoot.localScale = Vector3.one * Mathf.Clamp(comboSpring.CurrentValue, .7f, 1.5f);
             warnTime -= dt; if (warnTime <= 0) warn.text = "";
+            whisperTime -= dt; var wc = whisper.color; wc.a = Mathf.Clamp01(whisperTime * 1.2f) * Mathf.Clamp01((5.5f - whisperTime) * 2f); whisper.color = wc;
             gaugeFill.fillAmount = Mathf.MoveTowards(gaugeFill.fillAmount, .3f + energy * .64f, dt * 1.6f);
             gauge.localScale = Vector3.one * Mathf.Clamp(gaugeSpring.CurrentValue + charge * .15f, .8f, 1.4f); gauge.localRotation = Quaternion.Euler(0, 0, charge > 0f ? Mathf.Sin(Time.unscaledTime * 45f) * charge * 5f : 0f);
             var g = gaugeGlow.color; g.a = canBig ? .35f + .25f * Mathf.Sin(Time.unscaledTime * 4f) + charge * .4f : 0f; gaugeGlow.color = g;
-            shakeHint.text = Loc.T(canBig ? "꾹 눌러 크게 흔들기" : "톡 눌러 살짝 흔들기");
+            shakeHint.text = Loc.T(gm.Room ? (gm.Charging ? "떼면 발판 놓기   ·   우클릭이나 Shift로 취소" : "톡: 뛰기   ·   꾹: 내 눈으로 발판 놓기") : gm.Feeding ? (gm.Charging ? "떼면 던지기   ·   우클릭이나 Shift로 취소" : "꾹 눌러 겨누고, 떼서 던지기!") : gm.Charging ? (canBig ? "떼면 흔들기   ·   우클릭이나 Shift로 취소" : "우클릭이나 Shift로 취소") : canBig ? "꾹 눌러 크게 흔들기" : "톡 눌러 살짝 흔들기");
             for (int i = 0; i < 3; i++) if (slotState[i] == 1) slots[i].transform.localScale = Vector3.one * (1f + .06f * Mathf.Sin(Time.unscaledTime * 6f)); else slots[i].transform.localScale = Vector3.one;
 
             bool has = gm.Target(out var target); var to = target - gm.Ball.Pos; to.y = 0; has &= to.magnitude > 6f;

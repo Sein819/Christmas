@@ -11,8 +11,7 @@ namespace SnowVillage
         {
             if (gone || !big) return;
             gone = true; col.enabled = false; rend.enabled = false; Game.I.Burst(transform.position + Vector3.up, 60, false);
-            if (content && !map.Awake_[content.fragment]) { content.transform.position = transform.position; }
-            else if (content) { content.gameObject.SetActive(true); content.Toss(Vector3.up * 9f - transform.position.normalized * 2f); Game.I.Hud.Float("찾았다!", transform.position + Vector3.up * 3f, Palette.Gold, 48); Sfx.Play("sting"); }
+            if (content) { content.gameObject.SetActive(true); content.Toss(Vector3.up * 9f - transform.position.normalized * 2f); Game.I.Hud.Float(content.Locked ? "얼어붙은 기억이 묻혀 있었어요!" : "찾았다!", transform.position + Vector3.up * 3f, Palette.Gold, 48); Sfx.Play("sting"); }
             else foreach (var s in surprise) map.Spawn(s, transform.position + Vector3.up, new Vector3(Random.Range(-3f, 3f), Random.Range(7f, 11f), Random.Range(-3f, 3f)));
         }
     }

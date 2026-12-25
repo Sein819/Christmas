@@ -12,9 +12,13 @@ namespace SnowVillage
         public float acceleration = 26f;
         public float baseSpeed = 7f, speedPerSize = 2.4f;
         public float dashSpeed = 13f, dashWait = 1.5f;
+        [Tooltip("할머니의 방에서 구르는 빠르기")] public float roomSpeed = 4.8f;
         [Header("성장")]
-        [Tooltip("한 번 품을 때 부피가 늘어나는 비율")] public float growth = .11f;
-        [Tooltip("이 크기에 가까울수록 더디게 자란다(반지름 m)")] public float softLimit = 3.4f;
+        [Tooltip("한 번 품을 때 부피가 늘어나는 비율")] public float growth = .2f;
+        [Tooltip("이 크기에 가까울수록 더디게 자란다(반지름 m)")] public float softLimit = 4.4f;
+        [Header("깎임")]
+        [Tooltip("맞았을 때 줄어드는 양의 비율. 1이면 원래대로, 0이면 안 줄어든다")] public float hurtScale = .45f;
+        [Tooltip("한 번에 줄어들 수 있는 최대 반지름(m)")] public float hurtMax = .28f;
         [Header("연결")]
         public Rigidbody rb; public SphereCollider sphere; public Transform visual, spin, shell; public ParticleSystem powder;
 
@@ -23,7 +27,8 @@ namespace SnowVillage
         public Vector3 Velocity => rb.linearVelocity;
         public Vector3 Pos => transform.position;
         public Vector3 Flat { get { var p = transform.position; p.y = 0; return p; } }
-        public bool Grounded => transform.position.y < Radius + .35f;
+        public bool Grounded => Game.I && Game.I.Room ? floor : transform.position.y < Radius + .35f;
+        bool floor;
         public bool Dashing => dashTime > 0f;
         public bool Safe => invul > 0f;
         public readonly List<Item> Held = new List<Item>();
@@ -70,8 +75,8 @@ namespace SnowVillage
             if (dashCool > 0f || rb.isKinematic || !Game.I.WorldLive) return;
             var d = WishDir(); if (d.sqrMagnitude < .1f) d = new Vector3(rb.linearVelocity.x, 0, rb.linearVelocity.z);
             if (d.sqrMagnitude < .1f) d = Game.I.CameraForward; d.Normalize();
-            dashCool = dashWait * (Game.I.Has(Perk.Spring) ? .55f : 1f); dashTime = .5f;
-            rb.linearVelocity = d * (dashSpeed + Radius * 3.4f) + Vector3.up * 1.5f;
+            dashCool = dashWait * (Game.I.Has(Perk.Spring) ? .55f : 1f); dashTime = Game.I.Has(Perk.Runner) ? .7f : .5f;
+            rb.linearVelocity = d * ((dashSpeed + (Game.I.Room ? 1f : Radius * 3.4f)) * (Game.I.Has(Perk.Runner) ? 1.3f : 1f)) + Vector3.up * 1.5f;
             squash.Bump(-7f);
             Game.I.Fx.Dash.PlayFeedbacks(); Sfx.Play("dash", 1.2f - Radius * .1f);
             Puff(26);
@@ -85,12 +90,12 @@ namespace SnowVillage
             var gm = Game.I;
             if (invul > 0f || !gm.WorldLive) return false;
             invul = 1.2f;
-            if (gm.Has(Perk.Thick)) keep = Mathf.Lerp(keep, 1f, .5f);
+            keep = Mathf.Lerp(1f, keep, hurtScale); if (gm.Has(Perk.Thick)) keep = Mathf.Lerp(keep, 1f, .5f);
             Spill(drop, drop >= 4);
-            SetRadius(Radius * keep); Launch(push); squash.Bump(12f); Puff(60);
+            SetRadius(Mathf.Max(Radius * keep, Radius - hurtMax)); Launch(push); squash.Bump(12f); Puff(60);
             gm.Fx.Hurt.PlayFeedbacks(); gm.Kick(1f); Sfx.Play("hurt"); gm.BreakCombo();
             if (say != null) gm.Hud.Float(say, Pos + Vector3.up * (Radius + .6f), Palette.Gold, 42);
-            if (Radius <= MeltAt) gm.LoseCarrot("눈덩이가 부서졌어요");
+            if (Radius <= MeltAt) gm.Crumble("눈덩이가 부서졌어요");
             return true;
         }
 
@@ -100,7 +105,7 @@ namespace SnowVillage
             if (invul > 0f) return;
             if (Game.I.Has(Perk.Thick)) per *= .55f;
             SetRadius(Radius * (1f - per * dt));
-            if (Radius <= MeltAt) Game.I.LoseCarrot("눈덩이가 녹아버렸어요");
+            if (Radius <= MeltAt) Game.I.Crumble("눈덩이가 녹아버렸어요");
         }
 
         public void Spill(int n, bool memory)
@@ -123,6 +128,20 @@ namespace SnowVillage
             for (int i = 0; i < Held.Count; i++) if (Held[i] && Held[i].fragment >= 0) { var it = Held[i]; Held.RemoveAt(i); dirs.RemoveAt(i); return it; }
             return null;
         }
+        /// <summary>품은 것 중 가장 무거운 것을 꺼낸다. 기억과 살아 있는 것은 빼고.</summary>
+        public Item TakeHeaviest()
+        {
+            int k = -1; for (int i = 0; i < Held.Count; i++) if (Held[i] && Held[i].fragment < 0 && !Held[i].Living && Held[i].need >= .3f && (k < 0 || Held[i].need > Held[k].need)) k = i;
+            if (k < 0) return null; var it = Held[k]; Held.RemoveAt(k); dirs.RemoveAt(k); return it;
+        }
+        /// <summary>할머니의 방. 자라지 않고, 바닥의 높이가 제각각이다.</summary>
+        void RoomMove(float dt)
+        {
+            floor = Physics.SphereCast(Pos + Vector3.up * .05f, Radius * .85f, Vector3.down, out _, Radius * .15f + .35f, ~0, QueryTriggerInteraction.Ignore);
+            float max = roomSpeed + Radius * 1.6f; var v = rb.linearVelocity; var flat = new Vector3(v.x, 0, v.z); var wish = WishDir();
+            if (flat.magnitude < max || Vector3.Dot(flat, wish) < 0) flat += wish * ((acceleration + Radius * 4f) * (floor ? 1f : .7f) * dt);
+            float drag = wish.sqrMagnitude > .01f ? .8f : floor ? 3.2f : 1.2f; if (dashTime <= 0f && flat.magnitude > max) drag += 2f; flat *= Mathf.Clamp01(1f - drag * dt); rb.linearVelocity = new Vector3(flat.x, v.y - 12f * dt, flat.z);
+        }
 
         void FixedUpdate()
         {
@@ -130,6 +149,7 @@ namespace SnowVillage
             if (!gm || rb.isKinematic || !gm.WorldLive) return;
             var map = gm.Map; float dt = Time.fixedDeltaTime;
             bonkTimer -= dt; dashTime -= dt; dashCool -= dt; invul -= dt;
+            if (gm.Room) { RoomMove(dt); return; }
 
             bool ice = map.OnIce(Pos), cold = map.frost.Covers(Pos);
             float max = (baseSpeed + Radius * speedPerSize) * (cold ? .6f : 1f);
@@ -148,7 +168,7 @@ namespace SnowVillage
                 if (o > 0) { flat -= n * (o * 1.7f); if (o > 7f) Bonk(null, o); }
             }
             rb.linearVelocity = new Vector3(flat.x, v.y - 12f * dt, flat.z);
-            if (!ice && !cold && Grounded && Radius < 1.1f) SetRadius(Radius + flat.magnitude * dt * .0022f);
+            if (!ice && !cold && Grounded && Radius < 2.2f) SetRadius(Radius + flat.magnitude * dt * .003f);
 
             bool magnet = gm.Has(Perk.Magnet);
             for (int i = map.Items.Count - 1; i >= 0; i--)
@@ -192,7 +212,8 @@ namespace SnowVillage
         {
             if (bonkTimer > 0) return;
             bonkTimer = .4f; squash.Bump(8f); Game.I.Kick(Mathf.Clamp(speed * .04f, .15f, .7f)); Sfx.Play("bonk");
-            if (it && it.need < 50f) Game.I.Hud.Float(Loc.T(it.rooted ? "흔들어서 뽑아요!" : "아직 커요") + " " + Hud.Cm(it.need), it.col.ClosestPoint(Pos) + Vector3.up, Palette.SnowShade, 28);
+            if (it && it.Locked) Game.I.Hud.Float("아직 꽁꽁 얼어 있어요", it.col.ClosestPoint(Pos) + Vector3.up, Palette.Ice, 28);
+            else if (it && it.need < 50f) Game.I.Hud.Float(Loc.T(it.rooted ? "흔들어서 뽑아요!" : "아직 커요") + " " + Hud.Cm(it.need), it.col.ClosestPoint(Pos) + Vector3.up, Palette.SnowShade, 28);
         }
 
         void OnCollisionEnter(Collision c)
@@ -213,7 +234,7 @@ namespace SnowVillage
             var v = rb.isKinematic ? Vector3.zero : new Vector3(rb.linearVelocity.x, 0, rb.linearVelocity.z);
             if (v.sqrMagnitude > .01f) spin.Rotate(Vector3.Cross(Vector3.up, v.normalized), v.magnitude * dt / Radius * Mathf.Rad2Deg, Space.World);
             var em = powder.emission; em.rateOverTime = Grounded && Game.I.WorldLive ? v.magnitude * 1.5f : 0f;
-            powder.transform.position = new Vector3(Pos.x, .1f, Pos.z);
+            powder.transform.position = new Vector3(Pos.x, Game.I.Room ? Pos.y - Radius + .1f : .1f, Pos.z);
             if (Game.I.WorldLive && Game.I.Map && Game.I.Map.tracks) Game.I.Map.tracks.Draw(pen, Pos, Radius * (.56f + .05f * Mathf.Sin(rolled / Radius * 1.7f)), Mathf.Clamp01(.6f + Radius * .2f), Pos.y < Radius + .12f);
             rolled += v.magnitude * dt;
         }

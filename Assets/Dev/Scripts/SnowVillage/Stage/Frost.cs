@@ -17,6 +17,9 @@ namespace SnowVillage
         public bool Covers(Vector3 p) { p.y = 0; return p.magnitude > shown; }
         public void Push(float m) => Radius = Mathf.Min(Mathf.Max(Radius, shown) + m, map.radius + 6f);
 
+        /// <summary>안쪽으로 훅 다가온다. 이것만으로 트리가 얼지는 않는다.</summary>
+        public void Rush(float m) => Radius = Mathf.Min(Radius, Mathf.Max(Radius - m, loseAt + 5f));
+
         public void Tick(float dt, Snowball ball)
         {
             float near = Mathf.Lerp(.5f, 1f, (Radius - loseAt) / 26f);   // 트리에 가까울수록 느려져 만회할 틈을 준다
@@ -24,7 +27,7 @@ namespace SnowVillage
             shown = Mathf.MoveTowards(shown, Radius, dt * (Radius > shown ? 14f : 3f));
             Apply();
             bool cold = Covers(ball.Pos);
-            if (cold) { ball.Melt(.075f, dt); Game.I.Hud.Warn("서리에 얼고 있어요! 안쪽으로!"); }
+            if (cold) { ball.Melt(.025f, dt); Game.I.Hud.Warn("서리에 얼고 있어요! 안쪽으로!"); }
             Game.I.Hud.SetCold(cold);
             Sfx.Loop("frost_loop", cold ? .5f : Mathf.Clamp01((22f - shown) / 20f) * .35f);
             if (shown < 20f && !warned && Floor <= 0f) { warned = true; Game.I.Hud.Float("서리가 트리에 가까워져요! 크게 흔들어 몰아내요!", ball.Pos + Vector3.up * 3f, Palette.Ice, 44); Sfx.Play("whistle", .6f, .4f); }

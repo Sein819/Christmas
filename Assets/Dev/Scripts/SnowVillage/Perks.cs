@@ -2,15 +2,15 @@ using UnityEngine;
 
 namespace SnowVillage
 {
-    public enum Perk { Magnet, Thick, Glitter, Carrot, Spring }
+    public enum Perk { Magnet, Thick, Glitter, Runner, Spring }
 
     /// <summary>스노우볼을 되찾을 때마다 하나씩 고르는 할머니의 선물.</summary>
     public static class Perks
     {
-        public static readonly string[] Names = { "자석 목도리", "두툼한 눈옷", "반짝이 가루", "당근 하나 더", "용수철 코" };
+        public static readonly string[] Names = { "자석 목도리", "두툼한 눈옷", "반짝이 가루", "썰매 날", "통통 용수철" };
         public static readonly string[] Texts =
         {
-            "가까이 있는 작은 물건이\n저절로 굴러와요", "맞거나 녹을 때\n눈이 절반만 깎여요", "흔들기에 쓰는\n눈가루가 더 많이 모여요", "목숨이 되는 당근이\n하나 늘어나요", "돌진을 거의 두 배\n자주 쓸 수 있어요"
+            "가까이 있는 작은 물건이\n저절로 굴러와요", "맞거나 녹을 때\n눈이 절반만 깎여요", "흔들기에 쓰는\n눈가루가 더 많이 모여요", "돌진이 훨씬 빠르고\n멀리 나가요", "돌진을 거의 두 배\n자주 쓸 수 있어요"
         };
         const string Key = "SnowVillage.Perks";
         public static int Mask { get => PlayerPrefs.GetInt(Key, 0); set => PlayerPrefs.SetInt(Key, value); }

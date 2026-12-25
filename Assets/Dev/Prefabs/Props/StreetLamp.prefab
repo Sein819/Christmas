@@ -40,7 +40,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 3703783038035633028}
-  m_Mesh: {fileID: -1604004471661472859, guid: b5affb6d9dd2c684b80eff61b9bf592f, type: 2}
+  m_Mesh: {fileID: 2093808320779952621, guid: b5affb6d9dd2c684b80eff61b9bf592f, type: 2}
 --- !u!23 &2096005908418626252
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -159,7 +159,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SnowVillage.Item
   need: 1.35
-  kind: 
+  kind: "\uAC00\uB85C\uB4F1"
   cry: "\uAE5C\uBE61!"
   canToss: 1
   rooted: 1

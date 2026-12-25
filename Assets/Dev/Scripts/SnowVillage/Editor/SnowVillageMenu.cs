@@ -16,7 +16,7 @@ namespace SnowVillage.EditorTools
         [MenuItem("눈마을/진행 기록 지우기", priority = 20)]
         static void ClearSave() => Save.Clear();
         [MenuItem("눈마을/모든 스노우볼 열기", priority = 21)]
-        static void Unlock() => Save.Unlocked = 2;
+        static void Unlock() => Save.Unlocked = 3;
         [MenuItem("눈마을/프리팹과 씬 처음부터 다시 만들기…", priority = 100)]
         static void Rebuild()
         {

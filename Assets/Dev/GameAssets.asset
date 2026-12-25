@@ -27,6 +27,8 @@ MonoBehaviour:
   imp: {fileID: 5619086288051923950, guid: 055a95b0d04773d4ebe31b000797310c, type: 3}
   projectile: {fileID: 2722688932091286906, guid: 2c4949151ee6e93489484c57c12c0ebf, type: 3}
   puddle: {fileID: 6569257263363833773, guid: ba0b4d2086dd78646b5019ae5572e6ff, type: 3}
+  snowman: {fileID: 8982811817051974564, guid: d987c32b07bc4184eb6d83d28d190c49, type: 3}
+  iceShell: {fileID: 8127123160025670152, guid: 5568736bbf1276a4cba162b4906f1842, type: 3}
   texts: {fileID: 4900000, guid: 2c915b05f628f2c409f7b06abc6dc49e, type: 3}
   clips:
   - {fileID: 8300000, guid: 6d4dead6bcb4f9b4fbc8230328f275bf, type: 3}

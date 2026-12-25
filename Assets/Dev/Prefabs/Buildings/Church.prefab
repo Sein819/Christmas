@@ -184,8 +184,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a0639fd7ceaddf242b29839422517e4b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SnowVillage.Item
-  need: 4.6
-  kind: 
+  need: 3.9
+  kind: "\uAC74\uBB3C"
   cry: "\uB385~ \uB385~"
   canToss: 1
   rooted: 1
@@ -234,7 +234,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 5229207824749240916}
-  m_Mesh: {fileID: 137479225127798654, guid: b5affb6d9dd2c684b80eff61b9bf592f, type: 2}
+  m_Mesh: {fileID: -3231343267972451493, guid: b5affb6d9dd2c684b80eff61b9bf592f, type: 2}
 --- !u!23 &1199734260369122706
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -324,7 +324,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 6329263020441675853}
-  m_Mesh: {fileID: 5675007951288234605, guid: b5affb6d9dd2c684b80eff61b9bf592f, type: 2}
+  m_Mesh: {fileID: -4770046707282382587, guid: b5affb6d9dd2c684b80eff61b9bf592f, type: 2}
 --- !u!23 &20980439437478503
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -414,7 +414,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 9109193132413864643}
-  m_Mesh: {fileID: 6608566379323773734, guid: b5affb6d9dd2c684b80eff61b9bf592f, type: 2}
+  m_Mesh: {fileID: 3611809710652716552, guid: b5affb6d9dd2c684b80eff61b9bf592f, type: 2}
 --- !u!23 &7686424649072053477
 MeshRenderer:
   m_ObjectHideFlags: 0

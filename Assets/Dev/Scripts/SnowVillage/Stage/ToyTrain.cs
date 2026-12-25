@@ -25,7 +25,7 @@ namespace SnowVillage
             derailed = derailTime; Sfx.Play("bonk", .7f); if (smoke) smoke.Stop();
             for (int i = 0; i < cars.Length; i++) if (cars[i] && !cars[i].Absorbed)
                 { var t = cars[i].transform; t.rotation *= Quaternion.Euler(0, Random.Range(-35f, 35f), Random.Range(0, 2) == 0 ? 78f : -78f); t.position += Vector3.up * .5f; }
-            if (cargo && !cargo.Absorbed && cargo.transform.IsChildOf(transform))
+            if (cargo && !cargo.Absorbed && !cargo.Locked && cargo.transform.IsChildOf(transform))
             { cargo.transform.SetParent(map.contents, true); cargo.canToss = true; cargo.Toss(-At(angle).normalized * 3f + Vector3.up * 8f); }
             Game.I.Hud.Float("칙칙… 덜컹! 탈선!", At(angle) + Vector3.up * 4f, Palette.Gold, 44);
         }

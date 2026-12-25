@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace SnowVillage
 {
-    /// <summary>태엽 제설차. 돌진을 잇달아 하고, 화가 나면 눈덩이를 뿜는다. 돌진 중에 크게 흔들면 뒤집힌다.</summary>
+    /// <summary>태엽 제설차. 돌진을 잇달아 하고, 화가 나면 눈덩이를 뿜는다. 돌진하는 동안만 눈이 빨개지고, 그때 크게 흔들면 뒤집힌다.</summary>
     public class PlowBoss : Boss
     {
         public enum Mode { Enter, Chase, Aim, Charge, Spit, Stun }
@@ -13,13 +13,13 @@ namespace SnowVillage
 
         public override void Enter(int hp, float r) { base.Enter(hp, r); timer = 1.6f; Eyes(false); }
         void Eyes(bool angry) { eyesAngry.SetActive(angry); eyesCalm.SetActive(!angry); }
-        public void Go(Mode m, float t) { State = m; timer = t; Eyes(m == Mode.Aim || m == Mode.Charge || m == Mode.Spit); if (m != Mode.Stun) flipped = false; }
+        public void Go(Mode m, float t) { State = m; timer = t; Eyes(m == Mode.Charge); if (m != Mode.Stun) flipped = false; }
         protected override void AfterHit() { chain = 0; Go(Mode.Chase, 2f); }
 
         public override void OnShake(bool big, Vector3 dir, Vector3 from)
         {
             if (Dead || !big || State == Mode.Stun || State == Mode.Enter) return;
-            bool good = State == Mode.Aim || State == Mode.Charge || State == Mode.Spit;
+            bool good = State == Mode.Charge;
             Go(Mode.Stun, good ? 2.8f : .9f); flipped = open = good; wobble.Bump(200f);
             Game.I.Hud.Float(good ? "뒤집혔다! 지금 들이받아요!" : "휘청! 눈이 빨갈 때 흔들면 뒤집혀요", transform.position + Vector3.up * scale * 2.5f, Palette.Gold, 42);
         }
@@ -38,11 +38,11 @@ namespace SnowVillage
                     break;
                 case Mode.Aim:
                     Turn(to + ball.Velocity * .25f, 300f, dt); body.localPosition += Random.insideUnitSphere * .06f * scale;
-                    if (timer <= 0) { Go(Mode.Charge, 1.5f); hitDone = false; Sfx.Play("dash", .5f); }
+                    if (timer <= 0) { Go(Mode.Charge, 1.9f); hitDone = false; Sfx.Play("dash", .5f); }
                     break;
                 case Mode.Charge:
                     Bulldoze();
-                    if (Forward(18f + scale * 4f + Rage * 5f, dt) || timer <= 0)
+                    if (Forward((18f + scale * 4f + Rage * 5f) * Mathf.Lerp(.25f, 1f, (1.9f - timer) / .45f), dt) || timer <= 0)
                     {
                         Game.I.Kick(.8f); Sfx.Play("bonk", .5f); wobble.Bump(120f);
                         if (--chain > 0) Go(Mode.Aim, .55f); else { Go(Mode.Stun, 1.5f); open = true; }

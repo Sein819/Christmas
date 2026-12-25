@@ -40,7 +40,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1674738177285507380}
-  m_Mesh: {fileID: 4672456367004827569, guid: b5affb6d9dd2c684b80eff61b9bf592f, type: 2}
+  m_Mesh: {fileID: -4310672513918062724, guid: b5affb6d9dd2c684b80eff61b9bf592f, type: 2}
 --- !u!23 &2894299241212925757
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -194,6 +194,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SnowVillage.Imp
   speed: 5.2
   body: {fileID: 3728549266996985242}
+  stompRatio: 1.6
 --- !u!65 &5083264613972478763
 BoxCollider:
   m_ObjectHideFlags: 0

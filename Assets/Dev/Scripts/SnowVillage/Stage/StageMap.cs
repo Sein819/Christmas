@@ -13,11 +13,13 @@ namespace SnowVillage
         public float radius = 50f;
         [Header("연결")]
         public Transform contents, shell, spawn;
+        [Tooltip("소원을 부탁하는 등불지기")] public Transform keeper;
         public BigTree tree;
         public Frost frost;
         public SnowTracks tracks;
         public Item[] fragments = new Item[3];
         public GameObject[] pillars = new GameObject[3];
+        [Tooltip("마지막 빈 스노우볼에서만 쓴다. 이야기가 끝나면 나타난다")] public GameObject keepsake;
         [Header("호수 (반지름 0이면 없음)")]
         public Vector3 lakeCenter; public float lakeRadius;
 
@@ -26,7 +28,7 @@ namespace SnowVillage
         public bool[] Banked { get; } = new bool[3];
         public bool[] Awake_ { get; } = new bool[3];
         readonly List<Walker> walkers = new List<Walker>(); readonly List<StagePart> parts = new List<StagePart>();
-        readonly SnowTracks.Pen bossPen = new SnowTracks.Pen(); House[] houses; Snowball ball; float impTimer;
+        readonly SnowTracks.Pen bossPen = new SnowTracks.Pen(); readonly GameObject[] ices = new GameObject[3]; House[] houses; Snowball ball; float impTimer;
 
         public void Begin(Snowball b)
         {
@@ -35,14 +37,19 @@ namespace SnowVillage
             foreach (var w in contents.GetComponentsInChildren<Walker>(true)) { w.Init(this); walkers.Add(w); }
             foreach (var p in GetComponentsInChildren<StagePart>(true)) Add(p);
             impTimer = info.impEvery;
-            for (int i = 0; i < 3; i++) { Awake_[i] = false; fragments[i].gameObject.SetActive(false); }
+            for (int i = 0; i < 3; i++)
+            {   // 기억은 처음부터 얼음에 싸인 채 제자리에 있다. 눈더미 속의 것만 숨어 있다.
+                var f = fragments[i]; Awake_[i] = false; f.Locked = true;
+                if (!f.casing) { ices[i] = Instantiate(Game.I.assets.iceShell, f.transform); ices[i].transform.localPosition = Vector3.up * .55f; ices[i].transform.localScale = Vector3.one / Mathf.Max(.2f, f.transform.localScale.x) * .95f; }
+            }
+            foreach (var m in contents.GetComponentsInChildren<Mound>()) if (m.content) m.content.gameObject.SetActive(false);
         }
         /// <summary>소원이 이루어져 기억 조각이 깨어난다.</summary>
         public void Wake(int i)
         {
-            Awake_[i] = true;
+            Awake_[i] = true; var f = fragments[i]; f.Locked = false; if (ices[i]) Destroy(ices[i]); Game.I.Burst(f.transform.position + Vector3.up * .5f, 40, true); Sfx.Play("shatter", .8f);
             foreach (var m in contents.GetComponentsInChildren<Mound>()) if (m.content == fragments[i] && !m.Gone) return;   // 아직 눈더미 속
-            fragments[i].gameObject.SetActive(true); Game.I.Burst(fragments[i].transform.position, 30, true);
+            f.gameObject.SetActive(true);
         }
         public void Add(StagePart p) { parts.Add(p); p.Init(this, ball); }
         public void Remove(StagePart p) => parts.Remove(p);
@@ -50,6 +57,7 @@ namespace SnowVillage
         /// <summary>0 = 얼어붙은 마을, 1 = 되찾은 크리스마스.</summary>
         public void SetWarmth(float t)
         {
+            if (!tree) { if (keepsake) keepsake.SetActive(t >= 1f); return; }   // 비어 있는 네 번째 스노우볼
             if (houses == null) houses = GetComponentsInChildren<House>(true);
             t = Mathf.Lerp(.32f, 1f, t);   // 잊힌 마을에도 불빛 몇 개는 남아 있다
             tree.SetLit(t);
@@ -62,7 +70,7 @@ namespace SnowVillage
         public Item Spawn(GameObject prefab, Vector3 pos, Vector3 velocity)
         {
             var it = Instantiate(prefab, pos, Quaternion.Euler(0, Random.value * 360f, 0), contents).GetComponent<Item>();
-            it.Init(this); Items.Add(it); it.Toss(velocity); return it;
+            it.Init(this); Items.Add(it); it.Toss(velocity); it.GrowIn(); return it;
         }
 
         public void Tick(float dt)
@@ -82,7 +90,7 @@ namespace SnowVillage
             }
             for (int i = 0; i < 3; i++)
             {
-                var f = fragments[i]; bool show = f && !f.Absorbed && !Banked[i] && f.gameObject.activeInHierarchy;
+                var f = fragments[i]; bool show = f && !f.Absorbed && !f.Locked && !Banked[i] && f.gameObject.activeInHierarchy;
                 if (pillars[i].activeSelf != show) pillars[i].SetActive(show);
                 if (show) pillars[i].transform.position = new Vector3(f.transform.position.x, 0, f.transform.position.z);
             }
@@ -101,6 +109,7 @@ namespace SnowVillage
             foreach (var it in Items)
             {
                 if (!it || it.Absorbed || !it.canToss || !it.gameObject.activeInHierarchy || it.need > 50f) continue;
+                if (it.Locked && (!it.support || it.support.need * Item.CatchBonus > ball.Radius * 1.05f || !it.support.rooted)) continue;
                 if (it.rooted && it.need * Item.CatchBonus > ball.Radius * 1.05f) continue;
                 var v = Random.insideUnitSphere * 2.5f + dir * Random.Range(4f, 7f) + Vector3.up * Random.Range(9f, 13f) * (it.rooted ? .85f : 1f);
                 if (it.support) v = -Flat(it.support.transform.position).normalized * 7f + Vector3.up * 5f;

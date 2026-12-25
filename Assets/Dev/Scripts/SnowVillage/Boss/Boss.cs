@@ -14,11 +14,16 @@ namespace SnowVillage
         protected float scale = 2f, timer, hurtWait; protected readonly MMSpringFloat wobble = new MMSpringFloat { Damping = .3f, Frequency = 4f };
         /// <summary>지금 들이받으면 아픈가.</summary>
         public abstract bool Open { get; }
+        public float Size => scale;
+        /// <summary>화살표가 가리킬 곳.</summary>
+        public virtual Vector3 Focus => transform.position;
+        /// <summary>싸우는 동안 서리가 이보다 안으로 들어오지 않는다.</summary>
+        public virtual float FrostFloor => 24f;
         protected float Rage => 1f - (float)Hp / MaxHp;
 
         public virtual void Enter(int hp, float ballRadius)
         {
-            Hp = MaxHp = hp; scale = Mathf.Clamp(ballRadius * 1.05f, 1.6f, 3.2f); body.localScale = Vector3.one * scale; wobble.MoveToInstant(0f);
+            Hp = MaxHp = hp; scale = Mathf.Clamp(ballRadius * 1.05f, 1.6f, 4.4f); body.localScale = Vector3.one * scale; wobble.MoveToInstant(0f);
         }
         public override void Tick(float dt)
         {
@@ -37,8 +42,9 @@ namespace SnowVillage
             gm.Fx.BossHit.PlayFeedbacks(); gm.Kick(1.4f); Sfx.Play("hit"); gm.Confetti(transform.position + Vector3.up * scale, 45);
             ball.Launch(push * 12f + Vector3.up * 5f); ball.Protect(.8f); wobble.Bump(300f); gm.AddEnergy(.15f);
             if (Hp > 0) { gm.Hud.Float(Hp == 1 ? "쾅! 마지막 한 방!" : Loc.F("쾅! 앞으로 {0}번", Hp), transform.position + Vector3.up * scale * 2f, Palette.Gold, 50); AfterHit(); return; }
-            Dead = true; gm.BossDefeated(); StartCoroutine(FlyAway(-push));
+            Defeat(-push);
         }
+        protected void Defeat(Vector3 away) { if (Dead) return; Dead = true; Hp = 0; Game.I.BossDefeated(); StartCoroutine(FlyAway(away)); }
         IEnumerator FlyAway(Vector3 dir)
         {
             Leave(); var v = dir * 20f + Vector3.up * 26f;
@@ -49,6 +55,8 @@ namespace SnowVillage
             }
             Destroy(gameObject);
         }
+        /// <summary>눈덩이가 부서지면 한 칸 되찾는다.</summary>
+        public virtual void Recover() => Hp = Mathf.Min(MaxHp, Hp + 1);
         protected virtual void Leave() { }
         protected Vector3 ToBall { get { var d = ball.Pos - transform.position; d.y = 0; return d; } }
         protected void Turn(Vector3 to, float deg, float dt) { if (to.sqrMagnitude > .1f) transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(to), deg * dt); }
